@@ -10,7 +10,8 @@ tools/backend_funasr.py / tools/backend_qwen3.py 吸收。
     GET  /healthz                  → 200 (浅探活)
     GET  /healthz/deep             → 200/503 深度检查 (真实转写探测, 见下方健康检查)
     GET  /v1/models                → 固定返回 chii-asr
-    POST /v1/audio/transcriptions  → OpenAI 批量转写, 原样透传引擎 (multipart 文件上传)
+    POST /v1/audio/transcriptions  → OpenAI 批量转写, 原样透传引擎 (multipart 文件上传;
+                                      非音频/不可解码上传门面直接 400, 不触引擎)
     WS   /v1/realtime              → 统一流式协议 (start/音频帧/stop → partial/final,
                                      详见 tools/backend_funasr.py docstring)
 
@@ -84,6 +85,21 @@ from chii_facade_common import (
 # 公共逻辑（env 容错解析 / XFF 真实 IP / key 校验 / 限流桶 / 错误通用化 / 响应头白名单）
 # 源自共享库 chii_facade_common（ServerDeploy 仓库 tools/chii-facade-common，兄弟目录 editable 安装）：
 # 安全加固只改共享库一处，两门面同步生效，勿在本地重建副本。
+
+# 批量转写音频预检：与引擎批量 vLLM 路径同一解码库（funasr-server 的 sf.read）；
+# AutoModel 兜底路径虽还会尝试 torchaudio/ffmpeg，门面仍以 soundfile 可解码为准，
+# 避免把 vLLM 路径解不了的格式送进引擎变成 502。旧 venv 未装或 libsndfile
+# 加载失败时降级为容器签名校验，不阻断门面启动（启动 warning 见 main()）
+def _load_soundfile():
+    try:
+        import soundfile
+        return soundfile
+    except (ImportError, OSError):
+        # OSError：soundfile 已装但 libsndfile 找不到/加载失败（精简镜像常见）
+        return None
+
+
+_soundfile = _load_soundfile()
 
 _env = EnvConfig("CHII_ASR_")
 _getenv = _env.get
@@ -344,6 +360,88 @@ def _sanitize_filename(name: str) -> str:
     return cleaned or "audio.bin"
 
 
+# --- 批量转写音频预检 ---------------------------------------------------------
+# FunASR 批量 vLLM 路径对非音频/不可解码上传在 sf.read 处抛 LibsndfileError，
+# FastAPI 兜成 500；门面若按 5xx 映射就是 502 —— 客户端输入错误被误报成上游故障。
+# 门面在转发前按 soundfile 口径只探容器头（不解码整段音频），不合格直接 400
+# 且不触引擎；真正引擎故障仍走下方 502 路径。
+#
+# 门面以 soundfile 可解码为准：AutoModel 兜底路径虽还能用 torchaudio/ffmpeg 解
+# m4a/webm 等格式，但生产 vLLM 路径（sf.read）解不了，放行只会变成 502；这些
+# 格式按客户端输入错误 400 拒收，支持范围见 docs/contracts/README.md。
+AUDIO_EMPTY_ERROR = "audio file is empty"
+AUDIO_INVALID_ERROR = "audio file is not decodable"
+
+
+def _wav_container_ok(data: bytes) -> bool:
+    """RIFF/WAVE 结构预检：wave 能读头即通过。浮点/扩展格式 stdlib 不认识
+    但引擎 soundfile 认识，按 unknown format 放行，避免误杀合法 WAV。"""
+    try:
+        with wave.open(io.BytesIO(data), "rb") as w:
+            w.getframerate()
+            w.getnchannels()
+            w.getsampwidth()
+        return True
+    except wave.Error as exc:
+        return "unknown format" in str(exc)
+    except (EOFError, RuntimeError):
+        # wave 对截断 chunk / seek 越界抛裸 RuntimeError，属损坏输入
+        return False
+
+
+def _has_audio_container(data: bytes) -> bool:
+    """soundfile 缺失时的保守容器判定：只认引擎可解码的常见音频签名，
+    文本/JSON/HTML/随机字节与明显损坏的 WAV 头都会被拦下。"""
+    if len(data) < 12:
+        return False
+    if data[:4] in (b"RIFF", b"RF64") and data[8:12] == b"WAVE":
+        return data[:4] == b"RF64" or _wav_container_ok(data)
+    if data[:4] == b"fLaC":
+        # 首个 metadata block 必须是 34 字节的 STREAMINFO
+        return (len(data) >= 42 and (data[4] & 0x7F) == 0
+                and int.from_bytes(data[5:8], "big") == 34)
+    if data[:4] == b"OggS":
+        return data[4] == 0
+    if data[:4] == b"FORM" and data[8:12] in (b"AIFF", b"AIFC"):
+        return True
+    if data[:4] == b".snd":
+        return len(data) >= 24
+    if data[:4] == b"caff":
+        return True
+    if data[:4] == b"riff":  # W64 GUID 前缀
+        return True
+    if data[:3] == b"ID3":
+        # ID3v2 头（10 字节，synchsafe 长度）+ 其后至少一段音频数据
+        size_bytes = data[6:10]
+        return (len(data) >= 10 and data[3] in (2, 3, 4)
+                and data[4] != 0xFF and data[5] != 0xFF
+                and all(b < 0x80 for b in size_bytes)
+                and 10 + int.from_bytes(size_bytes, "big") < len(data))
+    # MPEG 音频帧同步（MP3）：版本/层/码率/采样率索引均须合法
+    return (data[0] == 0xFF and (data[1] & 0xE0) == 0xE0
+            and ((data[1] >> 3) & 0x03) != 0x01
+            and ((data[1] >> 1) & 0x03) != 0x00
+            and ((data[2] >> 4) & 0x0F) not in (0x00, 0x0F)
+            and ((data[2] >> 2) & 0x03) != 0x03)
+
+
+def _audio_reject_reason(data: bytes) -> str | None:
+    """返回 None 表示可交给引擎；否则返回面向客户端的 400 文案。
+
+    soundfile 可用时按它的口径只探容器头（与引擎批量 vLLM 路径同一库）：
+    打不开即判为不可解码。旧 venv 未装或 libsndfile 加载失败时退化为容器
+    签名校验。两路径的错误文案保持一致，客户端无需区分。"""
+    if not data:
+        return AUDIO_EMPTY_ERROR
+    if _soundfile is not None:
+        try:
+            _soundfile.info(io.BytesIO(data))
+        except _soundfile.LibsndfileError:
+            return AUDIO_INVALID_ERROR
+        return None
+    return None if _has_audio_container(data) else AUDIO_INVALID_ERROR
+
+
 @app.post("/v1/audio/transcriptions")
 async def transcriptions(request: Request):
     """OpenAI 批量转写门面: 透传 multipart 表单, 仅把 model 字段改写为引擎注册名。
@@ -388,6 +486,15 @@ async def transcriptions(request: Request):
             data[key] = value
     if "model" not in data:
         data["model"] = ENGINE_MODEL
+    # 客户端输入预检：非音频/不可解码文件不得进引擎（vLLM 路径 sf.read 会抛
+    # LibsndfileError → 500 → 被误映射成 502，并留下误导性内部栈）
+    upload = files.get("file")
+    if upload is not None:
+        reason = _audio_reject_reason(upload[1])
+        if reason:
+            sys.stderr.write(f"[asr] rejected audio upload: {reason}"
+                             f" ({len(upload[1])} bytes)\n")
+            return JSONResponse({"error": reason}, status_code=400)
     try:
         resp = await _engine.post("/v1/audio/transcriptions", data=data, files=files)
     except httpx.HTTPError as e:
@@ -479,6 +586,11 @@ def main() -> None:
     if _auth is None:
         print("[warn] 未配置 CHII_ASR_API_KEY，门面以无鉴权模式启动；"
               "公网部署请依赖每 IP 限流与 WS 并发上限", file=sys.stderr)
+    if _soundfile is None:
+        print("[warn] soundfile 不可用（未安装或 libsndfile 加载失败），"
+              "批量转写音频预检降级为容器签名校验；安装后"
+              "（pip install -r requirements.txt）恢复与引擎批量 vLLM 路径同库预检",
+              file=sys.stderr)
     print(f"[asr] {scheme}://{BIND}:{port}  backend={BACKEND}"
           f"  /healthz /healthz/deep /v1/models /v1/audio/transcriptions /v1/realtime"
           f" → {ENGINE_HTTP_URL} / {ENGINE_WS_URL}", file=sys.stderr)
