@@ -33,12 +33,13 @@
   不带引擎内部路径/栈细节；
 - **502**：真正引擎故障——引擎 5xx 或不可达。
 
-预检以引擎批量 vLLM 路径同一解码库 soundfile（libsndfile）探容器头：
-支持 WAV/FLAC/MP3/OGG/AIFF/AU/CAF/W64/RF64；m4a/mp4、webm、裸 AAC、WMA、AMR 等
-soundfile 不支持的容器按客户端输入错误 400 拒收（生产 vLLM 路径的 `sf.read` 同样
-解不了，放行只会变成 502）。soundfile 不可用的旧部署降级为容器签名校验（只认
+预检以 soundfile（libsndfile）探容器头：支持 WAV/FLAC/MP3/OGG/AIFF/AU/CAF/W64/RF64；
+m4a/mp4、webm、裸 AAC、WMA、AMR 等 soundfile 不支持的容器按客户端输入错误 400
+拒收（门面保守以 soundfile 可解码为准；qwen3-asr 的 librosa/audioread 兜底可能
+支持更多格式，但不同引擎路径下支持集会漂移，不纳入本契约）。soundfile 不可用的
+旧部署降级为容器签名校验（只认
 WAV/FLAC/MP3/OGG/AIFF/AU 等签名；损坏的 FLAC/OGG 等仍可能到引擎并按 5xx→502）；
-安装 soundfile 后消除该差异。非音频/不可解码上传曾因引擎侧 `sf.read` 抛异常
+安装 soundfile 后消除该差异。非音频/不可解码上传曾因引擎侧音频解码抛异常
 （FastAPI 500）被误映射为 502；2026-11-28 起门面在转发前预检并直接 400，
 引擎故障与客户端输入错误不再混淆。
 
@@ -68,7 +69,7 @@ WAV/FLAC/MP3/OGG/AIFF/AU 等签名；损坏的 FLAC/OGG 等仍可能到引擎并
 
 当前版本：**1.0.3**（2026-11-28，PATCH：补充并修正 ASR 批量转写错误状态分类——
 空/非音频/不可解码上传由引擎 500→门面 502 改为门面预检直接 400 且不触引擎；
-soundfile 不支持（生产 vLLM 路径 `sf.read` 同样不支持）的 m4a/webm 等容器按 400
+soundfile 不支持（门面保守以 soundfile 可解码为准）的 m4a/webm 等容器按 400
 拒收；真正引擎故障仍 502；无 X-6 枚举值、错误体结构或票据格式变更）。
 上一版本：**1.0.2**（2026-11-28，PATCH：补充 ASR 门面可选鉴权说明——
 未配置 `CHII_ASR_API_KEY` 时默认免鉴权，无效/缺失票据不拒绝连接，票据仅用于

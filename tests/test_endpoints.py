@@ -263,7 +263,7 @@ def test_transcription_corrupt_wav_400_without_engine(client, monkeypatch):
 
 
 def test_transcription_m4a_400_without_engine(client, monkeypatch):
-    # 生产 vLLM 路径的 sf.read 不支持 m4a：门面 400，不把格式问题送进引擎变 502
+    # 门面以 soundfile 可解码为准：m4a 400，不把格式问题送进引擎变 502
     engine = FakeEngine(resp=FakeResp(200, b'{"text": "hello"}'))
     monkeypatch.setattr(server, "_engine", engine)
     resp = _upload(client, content=M4A_BYTES)

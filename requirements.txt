@@ -6,8 +6,8 @@ uvicorn==0.53.0
 httpx==0.28.1
 websockets==17.1
 python-multipart==0.0.32
-# 批量转写音频预检：与引擎批量 vLLM 路径同一解码库（funasr-server 的 sf.read），
-# 只探容器头不解码整段音频；旧部署未装或 libsndfile 加载失败时门面自动降级为
-# 容器签名校验，不阻断启动
+# 批量转写音频预检：与引擎批量路径首选解码库 soundfile 同口径（qwen3-asr 经
+# librosa→soundfile），只探容器头不解码整段音频；旧部署未装或 libsndfile 加载
+# 失败时门面自动降级为容器签名校验，不阻断启动
 soundfile==0.14.0
 # 测试依赖 (仅跑 tests/ 需要, 门面运行不需要): pytest==9.1.1
