@@ -5,7 +5,7 @@
 按字符级编辑距离计算 CER (适合日语), 输出明细 CSV 与汇总到 outputs/。
 
 环境变量:
-    CHII_ASR_API_KEY   门面鉴权 key (必填)
+    CHII_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
     CHII_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
 
 用法:
@@ -26,6 +26,7 @@ import httpx
 
 BASE_URL = os.environ.get("CHII_ASR_BASE_URL", "http://127.0.0.1:9881")
 API_KEY = os.environ.get("CHII_ASR_API_KEY", "")
+AUTH_HEADERS = {"Authorization": f"Bearer {API_KEY}"} if API_KEY else {}
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -52,7 +53,7 @@ def transcribe(client: httpx.Client, wav_path: str) -> str:
     with open(wav_path, "rb") as f:
         resp = client.post(
             f"{BASE_URL}/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {API_KEY}"},
+            headers=AUTH_HEADERS,
             files={"file": (os.path.basename(wav_path), f)},
             data={"model": "chii-asr"})
     resp.raise_for_status()
@@ -68,8 +69,6 @@ def main() -> None:
     parser.add_argument("--tag", default="funasr-nano", help="报告文件名后缀, 用于区分后端")
     args = parser.parse_args()
 
-    if not API_KEY:
-        sys.exit("[错误] 请设置 CHII_ASR_API_KEY")
     meta_path = os.path.join(args.voice, "metadata.csv")
     if not os.path.isfile(meta_path):
         sys.exit(f"[错误] 未找到 {meta_path}")
