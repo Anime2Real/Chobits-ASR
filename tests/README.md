@@ -1,6 +1,6 @@
 # 测试
 
-门面的纯逻辑（票据验签 / 鉴权 / XFF / 并发准入）与端点行为的 pytest 套件。
+门面的纯逻辑（票据验签 / 可选鉴权 / XFF / 并发准入）与端点行为的 pytest 套件。
 引擎依赖全部 mock（内存假 httpx 客户端 / 假引擎 WS / 假后端适配层），
 不需要启动 :9001 / :10095 推理引擎。
 
@@ -17,7 +17,8 @@
   签名错误、过期、验签不核销、mark_used 后 jti 一次性、idb64 身份提取、
   非 ASCII / 非 hex 签名前置拒收不抛异常）、
   `_getenv_int/_getenv_float` 容错、
-  `_client_ip` XFF 末跳逻辑、`_authorized` 只认 Bearer、`_sanitize_filename`。
+  `_client_ip` XFF 末跳逻辑、`_authorized`（配置 key 时只认 Bearer，未配置 key 时开放）、
+  `_sanitize_filename`；未配置 key 启动时 `main()` 打印 WARN。
 - `test_backend_funasr.py`：start 帧校验（language 白名单 ja/zh/en/auto、ko
   与命令注入拒绝、sample_rate "abc" → error + 1002、None → 缺省 16000、
   非 16000 拒绝）与引擎命令翻译（START / LANGUAGE:）；句级 is_final 语义
@@ -28,14 +29,16 @@
   error 帧 code 字段（X-6 枚举契约钉死、各报错站点 code 值、qwen3 骨架
   internal_error）。
 - `test_endpoints.py`：TestClient 端点级——/healthz 免鉴权、/v1/models 无 key
-  401、/healthz/deep 深检（无 key/错 key 401 不触引擎、探测走批量转写同引擎路径
+  401（配置 key 时）/ 200（未配置 key 的免鉴权模式）、/healthz/deep 深检（配置 key
+  时无 key/错 key 401 不触引擎；未配置 key 时无鉴权 200；探测走批量转写同引擎路径
   同内置 wav、引擎 5xx/不可达/回包异常 → 503 且细节不外泄、TTL 缓存不重复烧引擎、
   探测在途时无缓存快速 503/有缓存吃过期缓存、引擎被真实转写占住时探测按自身超时
-  快速 503 且真实转写不受影响）、批量转写引擎错误通用化（5xx → 502、4xx 通用文案、细节不外泄、model
-  字段改写引擎注册名）、流式 WS 并发准入（同一身份第 5 个连接 4429、无身份
-  回退按 IP、断开释放槽位、4429 超限拒绝不烧票且票据稍后可用、accept 后
-  正常核销同票二次使用 4401、非 ASCII 签名票据 4401 而非 500）、accept 失败
-  路径（accept 抛异常：计数器配平不泄漏、票据不烧毁、同身份反复失败不占配额）。
+  快速 503 且真实转写不受影响）、批量转写（引擎错误通用化：5xx → 502、4xx 通用文案、
+  细节不外泄、model 字段改写引擎注册名；未配置 key 时无鉴权 200 且审计行 key=-）、
+  流式 WS 并发准入（同一身份第 5 个连接 4429、无身份回退按 IP、断开释放槽位、4429
+  超限拒绝不烧票且票据稍后可用、accept 后正常核销同票二次使用 4401、非 ASCII 签名
+  票据 4401 而非 500；未配置 key 时无票据/无效票据均放行）、accept 失败路径（accept
+  抛异常：计数器配平不泄漏、票据不烧毁、同身份反复失败不占配额）。
 
 ## 状态隔离
 
