@@ -24,6 +24,8 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 
 # funasr 1.4.x 服务栈: 批量/流式引擎都基于 vLLM (批量在 vLLM 不可用时回退 AutoModel);
 # fastapi/uvicorn/python-multipart 是 funasr-server 的运行时依赖 (funasr 未声明)
+# soundfile 钉 0.14.0: 门面批量转写音频预检用同一库的 sf.info 判定，需与引擎
+# sf.read 同版本(libsndfile 1.2.x)，否则接受/拒绝格式集可能漂移；升级两侧同步验证
 RUN if [ -n "$PIP_INDEX_URL" ]; then pip config set global.index-url "$PIP_INDEX_URL"; fi \
     && if [ -n "$PIP_TRUSTED_HOST" ]; then pip config set global.trusted-host "$PIP_TRUSTED_HOST"; fi \
     && pip install --no-cache-dir \
@@ -31,7 +33,7 @@ RUN if [ -n "$PIP_INDEX_URL" ]; then pip config set global.index-url "$PIP_INDEX
         "torchaudio>=2.9.0" \
         "transformers>=4.51.3" \
         vllm fastapi uvicorn python-multipart \
-        modelscope soundfile librosa websockets
+        modelscope soundfile==0.14.0 librosa websockets
 
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh

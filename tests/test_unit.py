@@ -1,5 +1,6 @@
 """tools/server.py 纯逻辑单元测试：票据核销 / 配置容错 / XFF（不触网络）。"""
 import base64
+import builtins
 import os
 import subprocess
 import sys
@@ -245,11 +246,110 @@ def test_main_warns_when_no_key(monkeypatch, capsys):
     assert "未配置 CHII_ASR_API_KEY" in capsys.readouterr().err
 
 
+def test_main_warns_when_soundfile_unavailable(monkeypatch, capsys):
+    # soundfile 不可用（未装 / libsndfile 加载失败）时启动必须继续并明确告警
+    monkeypatch.setattr(server, "_soundfile", None)
+    monkeypatch.setattr(server.sys, "argv", ["server.py"])
+    monkeypatch.setattr(server.uvicorn, "run", lambda *args, **kwargs: None)
+    server.main()
+    assert "soundfile 不可用" in capsys.readouterr().err
+
+
 def test_sanitize_filename():
     assert server._sanitize_filename("../../etc/passwd") == "passwd"
     assert server._sanitize_filename("a b/c;rm -rf.wav") == "c_rm_-rf.wav"
     assert server._sanitize_filename("") == "audio.bin"
     assert server._sanitize_filename("...") == "audio.bin"
+
+
+# --- 批量转写音频预检（soundfile 与容器签名两条路径） ------------------------------
+
+# soundfile 不支持、生产 vLLM 路径（sf.read）同样解不了的容器：预检必须 400
+M4A_BYTES = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 32
+WEBM_BYTES = b"\x1aE\xdf\xa3" + b"\x00" * 32
+AAC_ADTS_BYTES = b"\xff\xf1\x50\x80\x00\x1f\xfc" + b"\x00" * 16
+WMA_BYTES = (b"\x30\x26\xb2\x75\x8e\x66\xcf\x11"
+             b"\xa6\xd9\x00\xaa\x00\x62\xce\x6c" + b"\x00" * 16)
+AMR_BYTES = b"#!AMR\n" + b"\x00" * 16
+
+
+def _raising_import(name, exc):
+    real_import = builtins.__import__
+
+    def fake_import(module_name, *args, **kwargs):
+        if module_name == name:
+            raise exc
+        return real_import(module_name, *args, **kwargs)
+
+    return fake_import
+
+
+def test_load_soundfile_falls_back_on_import_error(monkeypatch):
+    monkeypatch.setattr(builtins, "__import__",
+                        _raising_import("soundfile", ImportError("simulated missing")))
+    assert server._load_soundfile() is None
+
+
+def test_load_soundfile_falls_back_on_missing_libsndfile(monkeypatch):
+    # soundfile 已安装但 libsndfile 加载失败时 import 抛 OSError，不得阻断启动
+    monkeypatch.setattr(builtins, "__import__",
+                        _raising_import("soundfile", OSError("sndfile library not found")))
+    assert server._load_soundfile() is None
+
+
+def test_has_audio_container_accepts_wav_and_common_formats():
+    assert server._has_audio_container(server.PROBE_WAV)
+    # FLAC: fLaC + STREAMINFO(34 字节) 首块
+    assert server._has_audio_container(
+        b"fLaC" + b"\x00" + (34).to_bytes(3, "big") + b"\x00" * 34)
+    # MP3: MPEG1 Layer III 帧同步
+    assert server._has_audio_container(b"\xff\xfb\x90\x64" + b"\x00" * 100)
+    # OGG / AIFF / AU
+    assert server._has_audio_container(b"OggS\x00" + b"\x00" * 30)
+    assert server._has_audio_container(b"FORM\x00\x00\x00\x00AIFF" + b"\x00" * 8)
+    assert server._has_audio_container(b".snd\x00\x00\x00\x18" + b"\x00" * 16)
+
+
+def test_has_audio_container_rejects_non_audio_and_corrupt_wav():
+    assert not server._has_audio_container(b"")
+    assert not server._has_audio_container(b"this is not audio")
+    assert not server._has_audio_container(b"<html>not audio</html>")
+    assert not server._has_audio_container(
+        b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * 32)
+    # fmt chunk 长度越界：stdlib wave 抛裸 RuntimeError，必须按损坏输入拒绝而不是 500
+    huge_fmt = (server.PROBE_WAV[:16] + (0xFFFFFFF0).to_bytes(4, "little")
+                + server.PROBE_WAV[20:])
+    assert not server._has_audio_container(huge_fmt)
+
+
+def test_has_audio_container_rejects_soundfile_unsupported_containers():
+    # soundfile（及生产 vLLM 的 sf.read）解不了的容器不得按音频签名放行，
+    # 否则门面会把客户端格式问题送进引擎变成 502
+    for data in (M4A_BYTES, WEBM_BYTES, AAC_ADTS_BYTES, WMA_BYTES, AMR_BYTES):
+        assert not server._has_audio_container(data)
+
+
+def test_audio_reject_reason_fallback(monkeypatch):
+    monkeypatch.setattr(server, "_soundfile", None)
+    assert server._audio_reject_reason(server.PROBE_WAV) is None
+    assert server._audio_reject_reason(b"") == server.AUDIO_EMPTY_ERROR
+    assert server._audio_reject_reason(b"not audio") == server.AUDIO_INVALID_ERROR
+    assert server._audio_reject_reason(M4A_BYTES) == server.AUDIO_INVALID_ERROR
+    assert server._audio_reject_reason(WEBM_BYTES) == server.AUDIO_INVALID_ERROR
+
+
+@pytest.mark.skipif(server._soundfile is None, reason="需要 soundfile 解码路径")
+def test_audio_reject_reason_soundfile_rejects_unsupported_containers():
+    # 生产 vLLM 路径 sf.read 也解不了 m4a/webm/aac/wma：必须 400，不能放行成 502
+    for data in (M4A_BYTES, WEBM_BYTES, AAC_ADTS_BYTES, WMA_BYTES, AMR_BYTES):
+        assert server._audio_reject_reason(data) == server.AUDIO_INVALID_ERROR
+
+
+@pytest.mark.skipif(server._soundfile is None, reason="需要 soundfile 解码路径")
+def test_audio_reject_reason_soundfile_corrupt_format_still_400():
+    # soundfile 支持的格式打不开即损坏（只有容器签名不够），不得放行给引擎
+    assert server._audio_reject_reason(
+        b"OggS\x00" + b"\x00" * 64) == server.AUDIO_INVALID_ERROR
 
 
 # --- 深检探测音频 ---------------------------------------------------------------
