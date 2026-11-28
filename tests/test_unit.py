@@ -230,7 +230,7 @@ def test_sanitize_filename():
 
 # --- 批量转写音频预检（soundfile 与容器签名两条路径） ------------------------------
 
-# soundfile 不支持、生产 vLLM 路径（sf.read）同样解不了的容器：预检必须 400
+# soundfile 不支持的容器：预检必须 400（门面以 soundfile 可解码为准）
 M4A_BYTES = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 32
 WEBM_BYTES = b"\x1aE\xdf\xa3" + b"\x00" * 32
 AAC_ADTS_BYTES = b"\xff\xf1\x50\x80\x00\x1f\xfc" + b"\x00" * 16
@@ -289,7 +289,7 @@ def test_has_audio_container_rejects_non_audio_and_corrupt_wav():
 
 
 def test_has_audio_container_rejects_soundfile_unsupported_containers():
-    # soundfile（及生产 vLLM 的 sf.read）解不了的容器不得按音频签名放行，
+    # soundfile 解不了的容器不得按音频签名放行，
     # 否则门面会把客户端格式问题送进引擎变成 502
     for data in (M4A_BYTES, WEBM_BYTES, AAC_ADTS_BYTES, WMA_BYTES, AMR_BYTES):
         assert not server._has_audio_container(data)
@@ -306,7 +306,7 @@ def test_audio_reject_reason_fallback(monkeypatch):
 
 @pytest.mark.skipif(server._soundfile is None, reason="需要 soundfile 解码路径")
 def test_audio_reject_reason_soundfile_rejects_unsupported_containers():
-    # 生产 vLLM 路径 sf.read 也解不了 m4a/webm/aac/wma：必须 400，不能放行成 502
+    # 门面以 soundfile 可解码为准：m4a/webm/aac/wma 必须 400，不能放行成 502
     for data in (M4A_BYTES, WEBM_BYTES, AAC_ADTS_BYTES, WMA_BYTES, AMR_BYTES):
         assert server._audio_reject_reason(data) == server.AUDIO_INVALID_ERROR
 

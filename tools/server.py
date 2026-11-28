@@ -86,10 +86,10 @@ from chii_facade_common import (
 # 源自共享库 chii_facade_common（ServerDeploy 仓库 tools/chii-facade-common，兄弟目录 editable 安装）：
 # 安全加固只改共享库一处，两门面同步生效，勿在本地重建副本。
 
-# 批量转写音频预检：与引擎批量 vLLM 路径同一解码库（funasr-server 的 sf.read）；
-# AutoModel 兜底路径虽还会尝试 torchaudio/ffmpeg，门面仍以 soundfile 可解码为准，
-# 避免把 vLLM 路径解不了的格式送进引擎变成 502。旧 venv 未装或 libsndfile
-# 加载失败时降级为容器签名校验，不阻断门面启动（启动 warning 见 main()）
+# 批量转写音频预检：与引擎批量路径首选解码库 soundfile 同口径（qwen3-asr 经
+# librosa→soundfile；librosa 的 audioread 兜底可能支持更多格式，门面仍以
+# soundfile 可解码为准，避免不同引擎路径下 400/502 不一致）。旧 venv 未装或
+# libsndfile 加载失败时降级为容器签名校验，不阻断门面启动（启动 warning 见 main()）
 def _load_soundfile():
     try:
         import soundfile
@@ -361,14 +361,14 @@ def _sanitize_filename(name: str) -> str:
 
 
 # --- 批量转写音频预检 ---------------------------------------------------------
-# FunASR 批量 vLLM 路径对非音频/不可解码上传在 sf.read 处抛 LibsndfileError，
-# FastAPI 兜成 500；门面若按 5xx 映射就是 502 —— 客户端输入错误被误报成上游故障。
-# 门面在转发前按 soundfile 口径只探容器头（不解码整段音频），不合格直接 400
-# 且不触引擎；真正引擎故障仍走下方 502 路径。
+# 引擎批量路径对非音频/不可解码上传在解码处抛异常，FastAPI 兜成 500；门面若按
+# 5xx 映射就是 502 —— 客户端输入错误被误报成上游故障。门面在转发前按 soundfile
+# 口径只探容器头（不解码整段音频），不合格直接 400 且不触引擎；真正引擎故障
+# 仍走下方 502 路径。
 #
-# 门面以 soundfile 可解码为准：AutoModel 兜底路径虽还能用 torchaudio/ffmpeg 解
-# m4a/webm 等格式，但生产 vLLM 路径（sf.read）解不了，放行只会变成 502；这些
-# 格式按客户端输入错误 400 拒收，支持范围见 docs/contracts/README.md。
+# 门面以 soundfile 可解码为准：qwen3-asr 的 librosa/audioread 兜底可能支持更多
+# 格式（如 m4a/webm），但不同引擎路径下支持集会漂移；这些格式统一按客户端输入
+# 错误 400 拒收，支持范围见 docs/contracts/README.md。
 AUDIO_EMPTY_ERROR = "audio file is empty"
 AUDIO_INVALID_ERROR = "audio file is not decodable"
 
@@ -428,7 +428,7 @@ def _has_audio_container(data: bytes) -> bool:
 def _audio_reject_reason(data: bytes) -> str | None:
     """返回 None 表示可交给引擎；否则返回面向客户端的 400 文案。
 
-    soundfile 可用时按它的口径只探容器头（与引擎批量 vLLM 路径同一库）：
+    soundfile 可用时按它的口径只探容器头（与引擎批量路径首选库同口径）：
     打不开即判为不可解码。旧 venv 未装或 libsndfile 加载失败时退化为容器
     签名校验。两路径的错误文案保持一致，客户端无需区分。"""
     if not data:
@@ -486,8 +486,8 @@ async def transcriptions(request: Request):
             data[key] = value
     if "model" not in data:
         data["model"] = ENGINE_MODEL
-    # 客户端输入预检：非音频/不可解码文件不得进引擎（vLLM 路径 sf.read 会抛
-    # LibsndfileError → 500 → 被误映射成 502，并留下误导性内部栈）
+    # 客户端输入预检：非音频/不可解码文件不得进引擎（引擎解码路径会抛异常
+    # → FastAPI 500 → 被误映射成 502，并留下误导性内部栈）
     upload = files.get("file")
     if upload is not None:
         reason = _audio_reject_reason(upload[1])
@@ -589,7 +589,7 @@ def main() -> None:
     if _soundfile is None:
         print("[warn] soundfile 不可用（未安装或 libsndfile 加载失败），"
               "批量转写音频预检降级为容器签名校验；安装后"
-              "（pip install -r requirements.txt）恢复与引擎批量 vLLM 路径同库预检",
+              "（pip install -r requirements.txt）恢复 soundfile 口径预检",
               file=sys.stderr)
     print(f"[asr] {scheme}://{BIND}:{port}  backend={BACKEND}"
           f"  /healthz /healthz/deep /v1/models /v1/audio/transcriptions /v1/realtime"
