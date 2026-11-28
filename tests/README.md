@@ -18,7 +18,10 @@
   非 ASCII / 非 hex 签名前置拒收不抛异常）、
   `_getenv_int/_getenv_float` 容错、
   `_client_ip` XFF 末跳逻辑、`_authorized`（配置 key 时只认 Bearer，未配置 key 时开放）、
-  `_sanitize_filename`；未配置 key 启动时 `main()` 打印 WARN。
+  `_sanitize_filename`；未配置 key 启动时 `main()` 打印 WARN；
+  批量转写音频预检（soundfile 与缺失时的容器签名两条路径；WAV/FLAC/MP3/OGG/
+  AIFF/AU 放行，文本/HTML/损坏 WAV/空文件/m4a/webm 等不支持容器拒绝；
+  soundfile 已装但 libsndfile 加载失败时导入降级不崩）。
 - `test_backend_funasr.py`：start 帧校验（language 白名单 ja/zh/en/auto、ko
   与命令注入拒绝、sample_rate "abc" → error + 1002、None → 缺省 16000、
   非 16000 拒绝）与引擎命令翻译（START / LANGUAGE:）；句级 is_final 语义
@@ -33,7 +36,9 @@
   时无 key/错 key 401 不触引擎；未配置 key 时无鉴权 200；探测走批量转写同引擎路径
   同内置 wav、引擎 5xx/不可达/回包异常 → 503 且细节不外泄、TTL 缓存不重复烧引擎、
   探测在途时无缓存快速 503/有缓存吃过期缓存、引擎被真实转写占住时探测按自身超时
-  快速 503 且真实转写不受影响）、批量转写（引擎错误通用化：5xx → 502、4xx 通用文案、
+  快速 503 且真实转写不受影响）、批量转写（音频预检：非音频/空文件/损坏 WAV/
+  m4a 等 soundfile 不支持容器 → 400 且不触引擎、不产生引擎内部栈；引擎错误通用化：
+  5xx → 502、4xx 通用文案、
   细节不外泄、model 字段改写引擎注册名；未配置 key 时无鉴权 200 且审计行 key=-）、
   流式 WS 并发准入（同一身份第 5 个连接 4429、无身份回退按 IP、断开释放槽位、4429
   超限拒绝不烧票且票据稍后可用、accept 后正常核销同票二次使用 4401、非 ASCII 签名

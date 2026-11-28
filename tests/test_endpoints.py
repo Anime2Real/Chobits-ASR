@@ -216,12 +216,60 @@ class FakeEngine:
         return self.resp
 
 
-def _upload(client, headers=AUTH):
+def _upload(client, headers=AUTH, content=None):
     return client.post(
         "/v1/audio/transcriptions",
-        files={"file": ("test.wav", b"RIFF-fake", "audio/wav")},
+        files={"file": ("test.wav",
+                        server.PROBE_WAV if content is None else content,
+                        "audio/wav")},
         data={"model": "chii-asr", "language": "ja"},
         headers=headers)
+
+
+M4A_BYTES = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 64
+
+
+def test_transcription_non_audio_400_without_engine(client, monkeypatch, capsys):
+    # 非音频上传是客户端输入错误：门面直接 400，不触引擎、不留下引擎内部栈
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": "hello"}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    resp = _upload(client, content=b"this is not audio, just text")
+    assert resp.status_code == 400
+    assert resp.json() == {"error": "audio file is not decodable"}
+    assert engine.calls == []
+    err = capsys.readouterr().err
+    assert "[asr] rejected audio upload:" in err
+    assert "Traceback" not in err
+    assert "[asr] engine" not in err
+
+
+def test_transcription_empty_file_400_without_engine(client, monkeypatch):
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": ""}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    resp = _upload(client, content=b"")
+    assert resp.status_code == 400
+    assert resp.json() == {"error": "audio file is empty"}
+    assert engine.calls == []
+
+
+def test_transcription_corrupt_wav_400_without_engine(client, monkeypatch):
+    # 有 RIFF/WAVE 魔数但结构损坏（无 fmt/data）同样是 400，不是 502
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": ""}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    resp = _upload(client, content=b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * 32)
+    assert resp.status_code == 400
+    assert resp.json() == {"error": "audio file is not decodable"}
+    assert engine.calls == []
+
+
+def test_transcription_m4a_400_without_engine(client, monkeypatch):
+    # 生产 vLLM 路径的 sf.read 不支持 m4a：门面 400，不把格式问题送进引擎变 502
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": "hello"}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    resp = _upload(client, content=M4A_BYTES)
+    assert resp.status_code == 400
+    assert resp.json() == {"error": "audio file is not decodable"}
+    assert engine.calls == []
 
 
 def test_transcription_engine_5xx_becomes_generic_502(client, monkeypatch):
