@@ -58,7 +58,7 @@
     }
   },
   "x-code-meanings": {
-    "invalid_api_key": "401：Bearer key 无效/缺失（chat/models/memory/voice/asr-ticket）、邮箱验证码错误、设备凭证校验失败、session 失效",
+    "invalid_api_key": "401：Bearer key 无效/缺失（chat/models/memory/voice/asr-ticket；ASR 门面仅在配置 CHII_ASR_API_KEY 时校验）、邮箱验证码错误、设备凭证校验失败、session 失效",
     "rate_limited": "429：通用限流（per-key / per-IP / 分钟 / 日频各桶）",
     "register_daily_limit": "429：该 IP 今日注册次数达上限",
     "invalid_provision_key": "401：X-Provision-Key 错误",

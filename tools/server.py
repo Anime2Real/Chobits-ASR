@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""小叽 ASR 服务门面: API Key 鉴权 + 每 IP 限流 + OpenAI 兼容门面 + 统一流式 WS 网关。
+"""小叽 ASR 服务门面: 每 IP 限流 + OpenAI 兼容门面 + 统一流式 WS 网关。
 
 架构与家族其他服务一致: 推理引擎跑在 Docker 容器内 (见 docker/), 本脚本跑在宿主机,
 对客户端屏蔽引擎细节。后端经 CHII_ASR_BACKEND 切换 (funasr | qwen3),
@@ -7,28 +7,32 @@ HTTP 批量转写两侧均原生兼容 OpenAI 协议, 切换零改动; 流式协
 tools/backend_funasr.py / tools/backend_qwen3.py 吸收。
 
 对外端点 (客户端 baseUrl 填 http(s)://<IP>:9881/v1):
-    GET  /healthz                  → 200 (免鉴权浅探活)
-    GET  /healthz/deep             → 200/503 深度检查 (须 key, 真实转写探测, 见下方健康检查)
+    GET  /healthz                  → 200 (浅探活)
+    GET  /healthz/deep             → 200/503 深度检查 (真实转写探测, 见下方健康检查)
     GET  /v1/models                → 固定返回 chii-asr
     POST /v1/audio/transcriptions  → OpenAI 批量转写, 原样透传引擎 (multipart 文件上传)
     WS   /v1/realtime              → 统一流式协议 (start/音频帧/stop → partial/final,
                                      详见 tools/backend_funasr.py docstring)
 
+鉴权:
+  默认不鉴权, 任何人可直接调用; 访问控制依赖每 IP 限流与 WS 并发上限。
+  需要收紧时设置 CHII_ASR_API_KEY, 届时 HTTP 须带 `Authorization: Bearer <key>`,
+  WS 须带 Bearer key 或 Chobits-Chii-LLM 门面签发的短时票据。
+
 健康检查:
-  - GET /healthz        → 进程级浅探活 (免鉴权, 不触引擎, 不暴露指纹);
+  - GET /healthz        → 进程级浅探活 (不触引擎, 不暴露指纹);
   - GET /healthz/deep   → 深度检查: 用一小段内置静音 WAV 走与批量转写相同的引擎 HTTP
     路径发一次真实转写探测 (不经 WS 票据, 直连引擎层), 能发现"进程活着但引擎变砖/
     不可达"的状态; 探测超时 CHII_ASR_DEEP_PROBE_TIMEOUT 秒 (默认 15),
     结果缓存 CHII_ASR_DEEP_PROBE_TTL 秒 (默认 30) 避免监控高频探测烧引擎;
     引擎不可用/超时/回包异常 → 503, 正常 → 200 + ok/backend 字段。
-    与其余端点一样须带 API key (免鉴权的监控端点会形同虚设, 与 TTS 门面 /healthz/deep
-    同语义)。探测体积极小 (~16KB) 且与真实转写同路径同连接池, 引擎忙到探测超时时
+    探测体积极小 (~16KB) 且与真实转写同路径同连接池, 引擎忙到探测超时时
     由探测自身超时快速 503 (degraded), 不排队、不抢占真实流量 (并发取舍见端点注释)。
 
 配置走环境变量 (生产环境经 /etc/chobits-chii-asr.env 注入, env 模板见部署分支 deploy/):
-    CHII_ASR_API_KEY          客户端 Bearer 鉴权 key (必填, 未设置拒绝启动)
+    CHII_ASR_API_KEY          可选; 设置后客户端 Bearer 鉴权, 留空则不鉴权
     CHII_ASR_TICKET_SECRET    流式 WS 票据签名密钥 (与签发方 Chobits-Chii-LLM 门面共享的独立
-                              密钥, 非 API_KEY 派生; 未设置时票据一律验签失败, 仅 key 直连可用)
+                              密钥, 非 API_KEY 派生; 未设置时票据一律验签失败, 仅直连可用)
     CHII_ASR_BACKEND          引擎后端: funasr (默认) | qwen3
     CHII_ASR_ENGINE_HTTP_URL  引擎 HTTP 地址, 默认 http://127.0.0.1:9001
     CHII_ASR_ENGINE_WS_URL    引擎 WS 地址, 默认 ws://127.0.0.1:10095
@@ -51,8 +55,8 @@ tools/backend_funasr.py / tools/backend_qwen3.py 吸收。
     python3 tools/server.py [端口, 默认取 CHII_ASR_PORT 否则 9881]   (默认绑 127.0.0.1, 生产由 Caddy 反代;
                                      显式绑非回环地址须同时配 TLS, 否则拒绝启动)
 
-注意: 未启用 TLS 时 API Key 明文传输, 仅适合内网/低风险公网场景;
-面向公众分发应用时, 建议由后端服务代为调用, 不要把唯一密钥嵌进客户端。
+注意: 默认免鉴权, 公网部署须依赖每 IP 限流与 WS 并发上限防滥用;
+若设置 CHII_ASR_API_KEY 且未启用 TLS, key 会明文过网, 仅适合内网/反代终结 TLS 的场景。
 """
 
 import asyncio
@@ -88,16 +92,13 @@ _getenv_int = _env.get_int
 _getenv_float = _env.get_float
 
 
-API_KEY = _getenv("API_KEY")
-if not API_KEY:
-    sys.exit("[错误] 未设置 CHII_ASR_API_KEY 环境变量, 拒绝以无鉴权方式启动")
-
-_auth = ApiKeyAuth(API_KEY)
-_key_ok = _auth.key_ok
+API_KEY = _getenv("API_KEY", "")
+_auth = ApiKeyAuth(API_KEY) if API_KEY else None
 
 # 与签发服务 (newapi_provision.py) 共享的 WS 票据签名密钥：
 # app 先经门面 /v1/asr/ticket 换短时票据，再用票据直连 /v1/realtime，
-# 门面本地验签即可，无需回调 New API
+# 门面本地验签即可，无需回调 New API。免鉴权模式下票据仅用于按身份
+# 分摊 WS 并发配额，缺失/无效票据不拒绝连接。
 TICKET_SECRET = _getenv("TICKET_SECRET")
 BIND = _getenv("BIND", "127.0.0.1")  # 默认只绑本机（生产由 Caddy 反代）；显式改绑公网见下方 TLS 守卫
 
@@ -221,8 +222,11 @@ _rate_limiter = SlidingWindowRateLimiter(RATE_LIMIT)
 
 
 def _authorized(request: Request) -> bool:
-    # 只认 Authorization 头；不再接受 ?api_key=（query string 会进访问日志）
-    return _key_ok(extract_bearer_token(request.headers))
+    # 只认 Authorization 头；不再接受 ?api_key=（query string 会进访问日志）。
+    # 未配置 API_KEY 时门面不鉴权。
+    if _auth is None:
+        return True
+    return _auth.key_ok(extract_bearer_token(request.headers))
 
 
 def _rate_ok(ip: str) -> bool:
@@ -304,7 +308,7 @@ def _deep_probe_response() -> JSONResponse:
 
 @app.get("/healthz/deep")
 async def healthz_deep(request: Request):
-    # 鉴权语义与其余端点一致（共享库 ApiKeyAuth，同 /v1/models）：免鉴权的监控端点形同虚设
+    # 与其余端点同一鉴权语义：配置了 API_KEY 才校验，未配置则开放
     if not _authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     if time.time() - _deep_probe["at"] < DEEP_PROBE_TTL:
@@ -362,10 +366,11 @@ async def transcriptions(request: Request):
         return JSONResponse({"error": "rate limit exceeded"}, status_code=429)
     if not _authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
-    # 审计日志（journald 自带时间戳）：key 哈希 + 客户端 IP + 请求体长度，
+    # 审计日志（journald 自带时间戳）：key 哈希（未鉴权记 -）+ 客户端 IP + 请求体长度，
     # 不记明文 key；格式与 TTS 门面中间件审计行一致，同一套 grep/journalctl 可查
+    digest = _auth.key_digest(extract_bearer_token(request.headers)) if _auth else "-"
     print(f"[audit] /v1/audio/transcriptions"
-          f" key={_auth.key_digest(extract_bearer_token(request.headers))}"
+          f" key={digest}"
           f" ip={_client_ip(request.client.host if request.client else 'unknown', request.headers)}"
           f" len={request.headers.get('content-length', '?')}", file=sys.stderr)
     # 上传大小上限：Content-Length 预检 + 读入累计兜底（ chunked 可不带长度；
@@ -422,15 +427,21 @@ async def realtime(ws: WebSocket):
     if not _rate_ok(ip):
         await ws.close(code=4429)
         return
-    # WS 只认 Authorization 头与一次性票据；不再接受 ?api_key=（会进访问日志）
-    auth = ws.headers.get("Authorization", "")
+    # WS 只认 Authorization 头与一次性票据；不再接受 ?api_key=（会进访问日志）。
+    # 未配置 API_KEY 时不鉴权；票据仅用于携带身份、分摊并发配额，无效票据忽略。
     identity = None
     ticket_pending: tuple[str, int] | None = None  # 验签通过，accept 后才核销
-    if not (auth.lower().startswith("bearer ") and _key_ok(auth[7:].strip())):
+    if _auth is None:
         ok, identity, ticket_pending = _ticket_verify(ws.query_params.get("ticket", ""))
         if not ok:
-            await ws.close(code=4401)
-            return
+            identity, ticket_pending = None, None
+    else:
+        auth = ws.headers.get("Authorization", "")
+        if not (auth.lower().startswith("bearer ") and _auth.key_ok(auth[7:].strip())):
+            ok, identity, ticket_pending = _ticket_verify(ws.query_params.get("ticket", ""))
+            if not ok:
+                await ws.close(code=4401)
+                return
     # 并发准入：票据携带身份时按身份计数（同一 NAT/出口 IP 下各客户端独立配额），
     # 无身份（旧票据 / API key 直连）回退按 IP 计数；全局上限不变。
     # 注意：此处拒绝（4429）不得消耗一次性票据，否则客户端并发重连风暴下
@@ -482,6 +493,9 @@ async def realtime(ws: WebSocket):
 def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else _getenv_int("PORT", 9881)
     scheme = "https" if SSL_CERTFILE else "http"
+    if _auth is None:
+        print("[warn] 未配置 CHII_ASR_API_KEY，门面以无鉴权模式启动；"
+              "公网部署请依赖每 IP 限流与 WS 并发上限", file=sys.stderr)
     print(f"[asr] {scheme}://{BIND}:{port}  backend={BACKEND}"
           f"  /healthz /healthz/deep /v1/models /v1/audio/transcriptions /v1/realtime"
           f" → {ENGINE_HTTP_URL} / {ENGINE_WS_URL}", file=sys.stderr)
