@@ -37,7 +37,7 @@
   funasr-realtime-server  流式 WebSocket 服务 (:10095, vLLM)
 ```
 
-与家族其他服务（[LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) / [TTS](https://github.com/Anime2Real/Chobits-Chii-TTS)）一致的约定：推理引擎跑在 Docker 里，宿主机 Python 门面负责鉴权（`Authorization: Bearer`）、每 IP 限流与 OpenAI 兼容协议门面，密钥经 `/etc/chobits-chii-asr.env` 注入，systemd 守护。
+与家族其他服务（[LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) / [TTS](https://github.com/Anime2Real/Chobits-Chii-TTS)）一致的约定：推理引擎跑在 Docker 里，宿主机 Python 门面负责可选鉴权（默认开放；设置 `CHII_ASR_API_KEY` 后校验 `Authorization: Bearer`）、每 IP 限流与 OpenAI 兼容协议门面，密钥经 `/etc/chobits-chii-asr.env` 注入，systemd 守护。
 
 ## 🔀 与 Qwen3-ASR 方案的切换
 
@@ -79,7 +79,7 @@ Chobits-Chii-ASR/
 │   ├── Dockerfile             # Fun-ASR-Nano-2512 引擎 (funasr vLLM 服务栈 + T4 适配)
 │   └── entrypoint.sh          # 单容器双进程: HTTP :9001 + WS :10095
 ├── tools/                  # 工具脚本
-│   ├── server.py              # ASR 门面 (API Key 鉴权 + 限流 + OpenAI 兼容门面 + 流式 WS 网关)
+│   ├── server.py              # ASR 门面 (可选鉴权 + 限流 + OpenAI 兼容门面 + 流式 WS 网关)
 │   ├── backend_funasr.py      # Fun-ASR 后端适配 (Nano START/STOP 协议翻译)
 │   ├── backend_qwen3.py       # Qwen3-ASR 后端适配 (HTTP 现成; WS 留骨架, 见 Roadmap)
 │   ├── start_asr_api.sh       # 启动门面 (自动建 .venv, 可直接运行或供 systemd 调用)
@@ -110,7 +110,8 @@ docker run -d --name chobits-chii-asr-engine --gpus all --restart unless-stopped
   chobits-chii-asr-engine
 
 # 2. 启动门面 (默认绑 127.0.0.1:9881, 首次自动建 .venv)
-export CHII_ASR_API_KEY=<随机密钥>   # 必填, 未设置拒绝启动
+# CHII_ASR_API_KEY 可选；需要鉴权时导出随机密钥，留空/未设置则默认开放
+# export CHII_ASR_API_KEY=<随机密钥>
 bash tools/start_asr_api.sh 9881
 ```
 
@@ -136,7 +137,7 @@ python3 tools/client_example.py stream sample.wav ja
 `CHII_ASR_SSL_CERTFILE` / `CHII_ASR_SSL_KEYFILE`（同时设置时以 HTTPS/WSS 启动）。
 
 健康检查：`GET /healthz` 为免鉴权浅探活（进程级，不触引擎、不暴露指纹）；
-`GET /healthz/deep` 为深度检查——用一小段内置静音音频走引擎批量转写路径做一次真实转写探测（TTL 缓存防高频烧引擎，探测不占用 WS 流式会话），引擎不可用/超时/回包异常回 503，正常回 200（含 `ok`/`backend` 字段）。与其他端点一样须带 API key（监控端点免鉴权会形同虚设，与 TTS 门面 `/healthz/deep` 同语义）。
+`GET /healthz/deep` 为深度检查——用一小段内置静音音频走引擎批量转写路径做一次真实转写探测（TTL 缓存防高频烧引擎，探测不占用 WS 流式会话），引擎不可用/超时/回包异常回 503，正常回 200（含 `ok`/`backend` 字段）。配置 `CHII_ASR_API_KEY` 时与其他端点一样须带 API key；未配置 key 的默认免鉴权模式直接开放（与 TTS 门面 `/healthz/deep` 的可选鉴权语义一致）。
 
 Caddy 架构（2026-09-12 起，见 [docs/deployment.md](docs/deployment.md)）下门面绑回环、公网只放行
 TCP 443，安全组**不需要**放行 9881；引擎端口 9001/10095 不要对外开放。

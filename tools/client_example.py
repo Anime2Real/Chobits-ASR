@@ -2,7 +2,7 @@
 """小叽 ASR 客户端调用示例: 批量转写 + 流式识别。
 
 环境变量:
-    CHII_ASR_API_KEY   门面鉴权 key (必填)
+    CHII_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
     CHII_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
 
 用法:
@@ -26,15 +26,14 @@ import websockets
 
 BASE_URL = os.environ.get("CHII_ASR_BASE_URL", "http://127.0.0.1:9881")
 API_KEY = os.environ.get("CHII_ASR_API_KEY", "")
-if not API_KEY:
-    sys.exit("[错误] 请设置 CHII_ASR_API_KEY")
+AUTH_HEADERS = {"Authorization": f"Bearer {API_KEY}"} if API_KEY else {}
 
 
 def batch(path: str) -> None:
     with open(path, "rb") as f:
         resp = httpx.post(
             f"{BASE_URL}/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {API_KEY}"},
+            headers=AUTH_HEADERS,
             files={"file": (os.path.basename(path), f)},
             data={"model": "chii-asr"},
             timeout=300.0)
@@ -53,9 +52,9 @@ async def stream(path: str, language: str) -> None:
 
     ws_url = BASE_URL.replace("http", "ws", 1) + "/v1/realtime"
     chunk = sample_rate * 2 // 10  # 100ms 一块 (PCM16 = 2 字节/采样)
-    # 鉴权走 Authorization 头（?api_key= 会进门面/反代访问日志，已弃用）
-    async with websockets.connect(ws_url, max_size=None, proxy=None,
-                                  additional_headers={"Authorization": f"Bearer {API_KEY}"}) as ws:
+    # 配置 key 时才带 Authorization 头（?api_key= 会进门面/反代访问日志，已弃用）
+    ws_kwargs = {"additional_headers": AUTH_HEADERS} if AUTH_HEADERS else {}
+    async with websockets.connect(ws_url, max_size=None, proxy=None, **ws_kwargs) as ws:
         await ws.send(json.dumps({"type": "start", "language": language,
                                   "sample_rate": sample_rate}, ensure_ascii=False))
 

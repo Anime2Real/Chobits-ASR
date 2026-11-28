@@ -33,6 +33,12 @@ def test_models_no_key_401(client):
     assert client.get("/v1/models").status_code == 401
 
 
+def test_models_no_auth_mode_allows(client, monkeypatch):
+    # 未配置 CHII_ASR_API_KEY 时门面不鉴权：同一端点无 key 也可用
+    monkeypatch.setattr(server, "_auth", None)
+    assert client.get("/v1/models").status_code == 200
+
+
 def test_models_with_key_200(client):
     resp = client.get("/v1/models", headers=AUTH)
     assert resp.status_code == 200
@@ -42,13 +48,24 @@ def test_models_with_key_200(client):
 # --- /healthz/deep 深度健康检查 ------------------------------------------------
 
 def test_healthz_deep_no_key_401(client, monkeypatch):
-    # 深探测是真实转写（有引擎成本），与其余端点一样须带 key：无 key/错 key 都 401 且不触引擎
+    # 配置 key 时深探测是真实转写（有引擎成本），无 key/错 key 都 401 且不触引擎
     engine = FakeEngine(resp=FakeResp(200, b'{"text": ""}'))
     monkeypatch.setattr(server, "_engine", engine)
     assert client.get("/healthz/deep").status_code == 401
     assert client.get("/healthz/deep",
                       headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert engine.calls == []
+
+
+def test_healthz_deep_no_auth_mode_200(client, monkeypatch):
+    # 未配置 CHII_ASR_API_KEY 时深检同样开放；探测仍走真实转写路径
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": ""}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_auth", None)
+    resp = client.get("/healthz/deep")
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True
+    assert len(engine.calls) == 1
 
 
 def test_healthz_deep_ok_200(client, monkeypatch):
@@ -269,6 +286,19 @@ def test_transcription_no_key_401(client):
     assert _upload(client, headers={}).status_code == 401
 
 
+def test_transcription_no_auth_mode_allows_and_audit_dash(client, monkeypatch, capsys):
+    # 未配置 CHII_ASR_API_KEY 时批量转写放行；审计行 key 记 -，不伪造哈希
+    engine = FakeEngine(resp=FakeResp(200, b'{"text": "hello"}'))
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_auth", None)
+    assert _upload(client, headers={}).status_code == 200
+    lines = [l for l in capsys.readouterr().err.splitlines() if l.startswith("[audit] ")]
+    assert len(lines) == 1
+    (line,) = lines
+    assert line.startswith("[audit] /v1/audio/transcriptions key=- ip=testclient len=")
+    assert API_KEY not in line
+
+
 def test_transcription_audit_log_line(client, monkeypatch, capsys):
     # 审计行格式与 TTS 门面中间件一致（key 哈希 + IP + 请求体长度），不记明文 key；
     # 鉴权失败的请求不记（与 TTS 中间件"验过 key 才记"对齐）
@@ -309,6 +339,28 @@ def _expect_close(client, code, **kwargs):
 
 def test_ws_no_auth_rejected_4401(client, hold_engine):
     _expect_close(client, 4401)
+
+
+def test_ws_no_auth_mode_allows(client, monkeypatch):
+    # 未配置 CHII_ASR_API_KEY 时 WS 直接放行，不再要求 Bearer key / 票据
+    async def noop(ws, url):
+        return
+
+    monkeypatch.setattr(server, "_auth", None)
+    monkeypatch.setattr(server.backend, "handle_realtime", noop)
+    with client.websocket_connect("/v1/realtime"):
+        pass
+
+
+def test_ws_no_auth_mode_allows_invalid_ticket(client, monkeypatch):
+    # 免鉴权模式下无效票据不拒绝连接，仅放弃按票据身份分摊配额
+    async def noop(ws, url):
+        return
+
+    monkeypatch.setattr(server, "_auth", None)
+    monkeypatch.setattr(server.backend, "handle_realtime", noop)
+    with client.websocket_connect("/v1/realtime", params={"ticket": "not-a-ticket"}):
+        pass
 
 
 def test_ws_non_ascii_ticket_sig_rejected_4401_not_500(client, hold_engine):

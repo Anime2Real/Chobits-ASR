@@ -68,7 +68,8 @@ docker logs -f chobits-chii-asr-engine   # 等 "Uvicorn running on :9001" 与 "S
 ## 3. 启动门面（宿主机）
 
 ```bash
-export CHII_ASR_API_KEY=<随机密钥>   # 必填, 未设置拒绝启动
+# CHII_ASR_API_KEY 可选；需要鉴权时导出随机密钥，留空/未设置则默认开放
+# export CHII_ASR_API_KEY=<随机密钥>
 bash tools/start_asr_api.sh 9881     # 首次运行自动建 .venv 装依赖
 ```
 
@@ -91,7 +92,7 @@ unit 要点：`Restart=always` + `RestartSec=3`（崩溃/启动失败快速拉�
 
 ```bash
 # /etc/chobits-chii-asr.env (chmod 600), 内容:
-#   CHII_ASR_API_KEY=<随机密钥>
+#   CHII_ASR_API_KEY=<随机密钥>                  (可选; 留空不鉴权, 设置后 Bearer 校验)
 #   CHII_ASR_BACKEND=funasr                     (默认, 切 Qwen3-ASR 时改 qwen3)
 #   CHII_ASR_ENGINE_HTTP_URL=http://127.0.0.1:9001
 #   CHII_ASR_ENGINE_WS_URL=ws://127.0.0.1:10095
@@ -121,8 +122,8 @@ journalctl -u chobits-chii-asr -f
 > 会话），结果缓存 `CHII_ASR_DEEP_PROBE_TTL` 秒（默认 30，防监控高频烧引擎），
 > 单次探测超时 `CHII_ASR_DEEP_PROBE_TIMEOUT`（默认 15s）——引擎忙/不可达/回包
 > 异常回 503（`{"ok":false,"status":"degraded",...}`），正常回 200（`ok:true` +
-> `backend` 字段）。须带 API key（与 TTS 门面 `/healthz/deep` 同语义）；浅探活仍用
-> 免鉴权 `GET /healthz`。
+> `backend` 字段）。配置 `CHII_ASR_API_KEY` 时须带 API key；默认免鉴权模式直接开放
+> （与 TTS 门面 `/healthz/deep` 的可选鉴权语义一致）；浅探活仍用免鉴权 `GET /healthz`。
 
 ## 5. TLS（可选，公网强烈建议）
 
@@ -148,7 +149,7 @@ curl -X POST http://127.0.0.1:9881/v1/audio/transcriptions \
 CHII_ASR_BASE_URL=http://127.0.0.1:9881 CHII_ASR_API_KEY=<API_KEY> \
   python3 tools/client_example.py stream sample.wav ja
 
-# 深度健康检查（真实转写探测，须 API key；200=引擎可转写，503=引擎忙/不可达/变砖）
+# 深度健康检查（真实转写探测；配置 key 时须 API key；200=引擎可转写，503=引擎忙/不可达/变砖）
 curl -H "Authorization: Bearer <API_KEY>" http://127.0.0.1:9881/healthz/deep
 ```
 

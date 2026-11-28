@@ -8,7 +8,8 @@
 # 格式转换 (任意来源 → 16kHz 单声道 16bit wav)
 ffmpeg -i input.mp3 -ar 16000 -ac 1 -f wav sample.wav
 
-export CHII_ASR_API_KEY=<密钥>
+# 服务端配置了 CHII_ASR_API_KEY 时再导出；默认免鉴权可省略
+# export CHII_ASR_API_KEY=<密钥>
 python3 tools/client_example.py batch sample.wav
 python3 tools/client_example.py stream sample.wav ja
 ```

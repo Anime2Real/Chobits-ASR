@@ -229,6 +229,22 @@ def test_authorized_bearer_only():
     assert server._authorized(wrong) is False
 
 
+def test_authorized_open_when_no_key(monkeypatch):
+    monkeypatch.setattr(server, "_auth", None)
+    assert server._authorized(SimpleNamespace(headers={})) is True
+    # 免鉴权模式下 Authorization 头不参与判定
+    assert server._authorized(SimpleNamespace(
+        headers={"Authorization": "Bearer wrong"})) is True
+
+
+def test_main_warns_when_no_key(monkeypatch, capsys):
+    monkeypatch.setattr(server, "_auth", None)
+    monkeypatch.setattr(server.sys, "argv", ["server.py"])
+    monkeypatch.setattr(server.uvicorn, "run", lambda *args, **kwargs: None)
+    server.main()
+    assert "未配置 CHII_ASR_API_KEY" in capsys.readouterr().err
+
+
 def test_sanitize_filename():
     assert server._sanitize_filename("../../etc/passwd") == "passwd"
     assert server._sanitize_filename("a b/c;rm -rf.wav") == "c_rm_-rf.wav"
