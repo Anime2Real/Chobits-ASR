@@ -34,7 +34,7 @@ def test_models_no_key_401(client):
 
 
 def test_models_no_auth_mode_allows(client, monkeypatch):
-    # 未配置 CHII_ASR_API_KEY 时门面不鉴权：同一端点无 key 也可用
+    # 未配置 CHOBITS_ASR_API_KEY 时门面不鉴权：同一端点无 key 也可用
     monkeypatch.setattr(server, "_auth", None)
     assert client.get("/v1/models").status_code == 200
 
@@ -42,7 +42,9 @@ def test_models_no_auth_mode_allows(client, monkeypatch):
 def test_models_with_key_200(client):
     resp = client.get("/v1/models", headers=AUTH)
     assert resp.status_code == 200
-    assert resp.json()["data"][0]["id"] == "chii-asr"
+    ids = [m["id"] for m in resp.json()["data"]]
+    assert ids[0] == "chobits-asr"
+    assert "chii-asr" in ids  # 旧名保留为兼容别名
 
 
 # --- /healthz/deep 深度健康检查 ------------------------------------------------
@@ -58,7 +60,7 @@ def test_healthz_deep_no_key_401(client, monkeypatch):
 
 
 def test_healthz_deep_no_auth_mode_200(client, monkeypatch):
-    # 未配置 CHII_ASR_API_KEY 时深检同样开放；探测仍走真实转写路径
+    # 未配置 CHOBITS_ASR_API_KEY 时深检同样开放；探测仍走真实转写路径
     engine = FakeEngine(resp=FakeResp(200, b'{"text": ""}'))
     monkeypatch.setattr(server, "_engine", engine)
     monkeypatch.setattr(server, "_auth", None)
@@ -316,7 +318,7 @@ def test_transcription_no_key_401(client):
 
 
 def test_transcription_no_auth_mode_allows_and_audit_dash(client, monkeypatch, capsys):
-    # 未配置 CHII_ASR_API_KEY 时批量转写放行；审计行 key 记 -，不伪造哈希
+    # 未配置 CHOBITS_ASR_API_KEY 时批量转写放行；审计行 key 记 -，不伪造哈希
     engine = FakeEngine(resp=FakeResp(200, b'{"text": "hello"}'))
     monkeypatch.setattr(server, "_engine", engine)
     monkeypatch.setattr(server, "_auth", None)
@@ -371,7 +373,7 @@ def test_ws_no_auth_rejected_4401(client, hold_engine):
 
 
 def test_ws_no_auth_mode_allows(client, monkeypatch):
-    # 未配置 CHII_ASR_API_KEY 时 WS 直接放行，不再要求 Bearer key / 票据
+    # 未配置 CHOBITS_ASR_API_KEY 时 WS 直接放行，不再要求 Bearer key / 票据
     async def noop(ws, url):
         return
 

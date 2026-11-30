@@ -1,27 +1,31 @@
 <div align="center">
-	<h1>Chobits-Chii-ASR</h1>
-	<p><b>叽～</b> 小叽的语音识别服务</p>
+	<h1>Chobits-ASR</h1>
+	<p><b>叽～</b> 全角色共用的语音识别服务</p>
 	<p>OpenAI 兼容的批量转写服务（流式待 WS shim）：<b>Qwen3-ASR-0.6B</b> 驱动（分支 <code>qwen3-asr-0.6b</code>）。</p>
 	<p>
 		<a href="https://madewithlove.org.in"><img alt="Made with Love" src="https://img.shields.io/badge/Made%20with-Love-ff69b4.svg"></a>
-		<a href="https://github.com/Anime2Real/Chobits-Chii-ASR"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-Chobits--Chii--ASR-181717?logo=github"></a>
+		<a href="https://github.com/Anime2Real/Chobits-ASR"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-Chobits--ASR-181717?logo=github"></a>
 		<a href="https://huggingface.co/datasets/chenxin199305/Chobits-Chii-Voice"><img alt="Dataset: Chobits-Chii-Voice" src="https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-Chobits--Chii--Voice-yellow"></a>
 		<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/"><img alt="License: CC BY-NC-SA 4.0" src="https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg"></a>
 		<img alt="Language: Japanese" src="https://img.shields.io/badge/Language-Japanese-green.svg">
 	</p>
 </div>
 
-> 💖 如果这个项目对你有帮助，欢迎在 [GitHub](https://github.com/Anime2Real/Chobits-Chii-ASR) 点个 Star —— 你的支持能让更多人发现小叽！
+> 💖 如果这个项目对你有帮助，欢迎在 [GitHub](https://github.com/Anime2Real/Chobits-ASR) 点个 Star —— 你的支持能让更多人发现这个项目！
 
 > ✅ 2026-10-09 T4 实测通过：批量转写 RTF 0.02（vLLM 单进程），适配踩坑与调参记录见 [docs/hardware-adaptation.md](docs/hardware-adaptation.md)。
 >
-> 🌿 分支拓扑：本分支 `qwen3-asr-0.6b` 为 **Qwen3-ASR-0.6B** 的部署构建档案——引擎基于官方 `qwenllm/qwen3-asr` 镜像，`qwen-asr-serve` 单进程提供 OpenAI 兼容批量转写；**流式 `/v1/realtime` 暂不可用**（backend_qwen3 会明确报错，WS shim 见 Roadmap）。生产在跑的 Fun-ASR-Nano 方案见 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/fun-asr-nano-0.8b) 分支（T4 拓扑实录见该分支 [docs/deployment.md](https://github.com/Anime2Real/Chobits-Chii-ASR/blob/fun-asr-nano-0.8b/docs/deployment.md)）；选型对比见 [`main`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/main) 的部署分支拓扑表。
+> 🌿 分支拓扑：本分支 `qwen3-asr-0.6b` 为 **Qwen3-ASR-0.6B** 的部署构建档案——引擎基于官方 `qwenllm/qwen3-asr` 镜像，`qwen-asr-serve` 单进程提供 OpenAI 兼容批量转写；**流式 `/v1/realtime` 暂不可用**（backend_qwen3 会明确报错，WS shim 见 Roadmap）。生产在跑的 Fun-ASR-Nano 方案见 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-ASR/tree/fun-asr-nano-0.8b) 分支（T4 拓扑实录见该分支 [docs/deployment.md](https://github.com/Anime2Real/Chobits-ASR/blob/fun-asr-nano-0.8b/docs/deployment.md)）；选型对比见 [`main`](https://github.com/Anime2Real/Chobits-ASR/tree/main) 的部署分支拓扑表。
 
-《人形电脑天使心》(Chobits) 中 **小叽 (Chii / ちぃ)** 角色的 ASR（语音识别）服务项目。
+《人形电脑天使心》(Chobits) 的 ASR（语音识别）服务：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。
 
-本项目在服务器部署 [Qwen3-ASR-0.6B](https://github.com/QwenLM/Qwen3-ASR)（Qwen 团队，基于 Qwen3-Omni 后训练，52 种语言与方言含日/英/中，Apache-2.0），经官方 `qwenllm/qwen3-asr` 镜像提供 OpenAI 兼容的批量转写接口；流式识别待 WS shim 落地（见 Roadmap）。Fun-ASR-Nano-2512 方案见 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/fun-asr-nano-0.8b) 分支。评测数据来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集。
+本项目在服务器部署 [Qwen3-ASR-0.6B](https://github.com/QwenLM/Qwen3-ASR)（Qwen 团队，基于 Qwen3-Omni 后训练，52 种语言与方言含日/英/中，Apache-2.0），经官方 `qwenllm/qwen3-asr` 镜像提供 OpenAI 兼容的批量转写接口；流式识别待 WS shim 落地（见 Roadmap）。Fun-ASR-Nano-2512 方案见 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-ASR/tree/fun-asr-nano-0.8b) 分支。评测数据来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集。
 
 > ⚠️ 注意：原始动画音频的版权归其权利方所有。本项目仅供学习与研究使用，请勿用于商业用途。
+
+> 📦 **2026-11 更名**：仓库由 `Chobits-Chii-ASR` 更名为 `Chobits-ASR`（旧 URL 自动重定向）。配置前缀 `CHOBITS_ASR_` 为新名，旧 `CHII_ASR_*` 仍兼容读取；对外模型名 `chobits-asr`，旧 `chii-asr` 保留为别名。生产可继续使用旧 env 文件，按 `docs/deployment.md` 逐步迁移。
+
+《人形电脑天使心》(Chobits) 的 ASR 服务：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。评测数据当前来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集，Sumomo 数据集就绪后可直接复用同一评测脚本。
 
 ## 🏗️ 架构
 
@@ -30,20 +34,20 @@
                             │  POST /v1/audio/transcriptions ──> 引擎 HTTP :9001
                             │  WS   /v1/realtime (统一协议) ──> 后端适配层 (shim 未落地, 连接即明确报错)
                             ▼
-                      CHII_ASR_BACKEND=funasr|qwen3 选择 backend_*.py
+                      CHOBITS_ASR_BACKEND=funasr|qwen3 选择 backend_*.py
 
 引擎 (Docker 容器, 官方 qwenllm/qwen3-asr 镜像, 单进程):
   qwen-asr-serve  OpenAI 兼容 HTTP 批量转写 (:8000→宿主 9001, vLLM)
   (无 WS 流式进程: /v1/realtime 由门面 backend_qwen3 明确报错)
 ```
 
-与家族其他服务（[LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) / [TTS](https://github.com/Anime2Real/Chobits-Chii-TTS)）一致的约定：推理引擎跑在 Docker 里，宿主机 Python 门面负责可选鉴权（默认开放；设置 `CHII_ASR_API_KEY` 后校验 `Authorization: Bearer`）、每 IP 限流与 OpenAI 兼容协议门面，密钥经 `/etc/chobits-chii-asr.env` 注入，systemd 守护。
+与家族其他服务（[LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) / [TTS](https://github.com/Anime2Real/Chobits-Chii-TTS)）一致的约定：推理引擎跑在 Docker 里，宿主机 Python 门面负责可选鉴权（默认开放；设置 `CHOBITS_ASR_API_KEY` 后校验 `Authorization: Bearer`）、每 IP 限流与 OpenAI 兼容协议门面，密钥经 `/etc/chobits-asr.env` 注入，systemd 守护。
 
 ## 🌿 分支拓扑与后端抽象
 
-- **HTTP 批量转写**：三分支门面代码一致，`CHII_ASR_BACKEND=funasr|qwen3` + 引擎地址环境变量切换，客户端零改动。
+- **HTTP 批量转写**：三分支门面代码一致，`CHOBITS_ASR_BACKEND=funasr|qwen3` + 引擎地址环境变量切换，客户端零改动。
 - **WS 流式**：门面定义了统一对外协议（`start`/音频帧/`stop` → `partial`/`final`），协议差异由 `tools/backend_funasr.py` / `tools/backend_qwen3.py` 吸收。Qwen3 侧流式 shim 尚未实现（`backend_qwen3.py` 现为报错骨架，连接即收到明确报错并断开），本分支流式不可用；Fun-ASR-Nano 分支流式已生产验证。
-- 三个部署分支：[`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/fun-asr-nano-0.8b)（Fun-ASR-Nano-2512，单容器双进程：批量 AutoModel/CPU + 流式 vLLM/GPU）、`qwen3-asr-0.6b`（本分支）、[`qwen3-asr-1.7b`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/qwen3-asr-1.7b)。门面 `tools/` 与 `tests/` 三分支完全一致，差异只在 `docker/` 与 `deploy/` 模板。
+- 三个部署分支：[`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-ASR/tree/fun-asr-nano-0.8b)（Fun-ASR-Nano-2512，单容器双进程：批量 AutoModel/CPU + 流式 vLLM/GPU）、`qwen3-asr-0.6b`（本分支）、[`qwen3-asr-1.7b`](https://github.com/Anime2Real/Chobits-ASR/tree/qwen3-asr-1.7b)。门面 `tools/` 与 `tests/` 三分支完全一致，差异只在 `docker/` 与 `deploy/` 模板。
 
 **会话语义（重要）**：一条 `/v1/realtime` 连接 = 一次聆听会话，可包含多句话。`start` 后持续推音频，每句话说定稿时服务端下推一条 `{"type":"final"}`（可能多条）；引擎句级 `is_final` 只是该句定稿的内部信号，不下发、也不结束连接。客户端发 `{"type":"stop"}`（或断连）即会话结束：服务端等引擎把最后的 final 吐完后主动关闭连接（close 1000）。客户端不应在收到第一条 final 后自行断连重开——换连接需要重新换票。
 
@@ -55,16 +59,16 @@
 | `engine_conn_failed` | 连不上引擎（accept 超时/拒绝） |
 | `idle_timeout` | 空闲超时关闭 |
 | `protocol_error` | 协议错误（首帧不是 start、start 参数非法等） |
-| `frame_too_large` | 单帧超 `CHII_ASR_WS_MAX_FRAME_BYTES` |
+| `frame_too_large` | 单帧超 `CHOBITS_ASR_WS_MAX_FRAME_BYTES` |
 | `audio_limit_exceeded` | 会话音频总量上限触顶（默认 10MB） |
 | `internal_error` | 其他未归类 |
 
-反向切换（回 Fun-ASR-Nano）：整分支切到 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-Chii-ASR/tree/fun-asr-nano-0.8b) 部署，门面 `CHII_ASR_BACKEND=funasr` 并恢复 `CHII_ASR_ENGINE_WS_URL`，客户端零改动。
+反向切换（回 Fun-ASR-Nano）：整分支切到 [`fun-asr-nano-0.8b`](https://github.com/Anime2Real/Chobits-ASR/tree/fun-asr-nano-0.8b) 部署，门面 `CHOBITS_ASR_BACKEND=funasr` 并恢复 `CHOBITS_ASR_ENGINE_WS_URL`，客户端零改动。
 
 ## 🗂 仓库结构
 
 ```
-Chobits-Chii-ASR/
+Chobits-ASR/
 ├── README.md               # 本文件
 ├── LICENSE                 # CC BY-NC-SA 4.0
 ├── .gitignore
@@ -96,18 +100,18 @@ Chobits-Chii-ASR/
 
 ```bash
 # 1. 构建并启动引擎容器 (模型权重首启自动下载, 挂缓存卷持久化)
-docker build -t chobits-chii-asr-engine-qwen3 docker/
-docker run -d --name chobits-chii-asr-engine --gpus all --restart unless-stopped \
+docker build -t chobits-asr-engine-qwen3 docker/
+docker run -d --name chobits-asr-engine --gpus all --restart unless-stopped \
   -p 127.0.0.1:9001:8000 \
   -e NVIDIA_DISABLE_REQUIRE=1 \
   -e VLLM_ATTENTION_BACKEND=TRITON_ATTN \
   -e HF_ENDPOINT=https://hf-mirror.com \
   -v $HOME/.cache/huggingface:/root/.cache/huggingface \
-  chobits-chii-asr-engine-qwen3
+  chobits-asr-engine-qwen3
 
 # 2. 启动门面 (默认绑 127.0.0.1:9881, 首次自动建 .venv)
-# CHII_ASR_API_KEY 可选；需要鉴权时导出随机密钥，留空/未设置则默认开放
-# export CHII_ASR_API_KEY=<随机密钥>
+# CHOBITS_ASR_API_KEY 可选；需要鉴权时导出随机密钥，留空/未设置则默认开放
+# export CHOBITS_ASR_API_KEY=<随机密钥>
 bash tools/start_asr_api.sh 9881
 ```
 
@@ -116,26 +120,26 @@ bash tools/start_asr_api.sh 9881
 > 门面依赖兄弟仓库的共享库 [chii-facade-common](https://github.com/Anime2Real/Chobits-Chii-ServerDeploy/tree/cloud/tools/chii-facade-common)（鉴权/限流/env 解析等两门面公共逻辑的唯一真相源）。`start_asr_api.sh` 首次建 venv 时自动从同级目录 `../Chobits-Chii-ServerDeploy/tools/chii-facade-common` 以 editable 方式安装（兼容旧目录名）；单仓库 clone 需先同级 clone ServerDeploy 仓库**并检出 `cloud` 分支**——其 `main` 仅作分支索引、无 `tools/` 目录（`git clone -b cloud git@github.com:Anime2Real/Chobits-Chii-ServerDeploy.git ../Chobits-Chii-ServerDeploy`），或手动 `pip install -e ../Chobits-Chii-ServerDeploy/tools/chii-facade-common`。启动脚本已带前置检查：共享库缺失时打印上述指引并非零退出。改动共享库后须重启门面生效。
 
 调用（在服务器本机验证用 `http://127.0.0.1:9881/v1`；公网由 Caddy 反代终结 TLS——
-客户端经 443 由 Caddy 反代到门面，见 [docs/deployment.md](docs/deployment.md)，`GET /v1/models` 固定返回 `chii-asr`）：
+客户端经 443 由 Caddy 反代到门面，见 [docs/deployment.md](docs/deployment.md)，`GET /v1/models` 返回 `chobits-asr`（兼容别名 `chii-asr`））：
 
 ```bash
 # 批量转写 (OpenAI 兼容协议)
 curl -X POST http://127.0.0.1:9881/v1/audio/transcriptions \
   -H "Authorization: Bearer <API_KEY>" \
-  -F "file=@sample.wav" -F "model=chii-asr"
+  -F "file=@sample.wav" -F "model=chobits-asr"   # 旧名 chii-asr 仍兼容
 
 # 流式识别 (本分支暂不可用, 连接即收明确报错; shim 见 Roadmap)
 python3 tools/client_example.py stream sample.wav ja
 ```
 
-其他环境变量：`CHII_ASR_BIND`（门面监听地址，默认 `127.0.0.1`；不经 Caddy 直接对外须配下方 SSL env，否则非回环绑定拒绝启动）；
-`CHII_ASR_RATE_LIMIT`（转写与流式每 IP 每分钟限流次数，默认 60，0 关闭）；
-`CHII_ASR_BACKEND` / `CHII_ASR_ENGINE_HTTP_URL` / `CHII_ASR_ENGINE_MODEL`（本分支默认 qwen3 / http://127.0.0.1:9001 / Qwen/Qwen3-ASR-0.6B）；`CHII_ASR_ENGINE_WS_URL` 本分支无需设置（流式不可用）；
-`CHII_ASR_DEEP_PROBE_TTL` / `CHII_ASR_DEEP_PROBE_TIMEOUT`（`/healthz/deep` 探测结果缓存秒数 / 单次探测超时秒数，默认 30 / 15）；
-`CHII_ASR_SSL_CERTFILE` / `CHII_ASR_SSL_KEYFILE`（同时设置时以 HTTPS/WSS 启动）。
+其他环境变量：`CHOBITS_ASR_BIND`（门面监听地址，默认 `127.0.0.1`；不经 Caddy 直接对外须配下方 SSL env，否则非回环绑定拒绝启动）；
+`CHOBITS_ASR_RATE_LIMIT`（转写与流式每 IP 每分钟限流次数，默认 60，0 关闭）；
+`CHOBITS_ASR_BACKEND` / `CHOBITS_ASR_ENGINE_HTTP_URL` / `CHOBITS_ASR_ENGINE_MODEL`（本分支默认 qwen3 / http://127.0.0.1:9001 / Qwen/Qwen3-ASR-0.6B）；`CHOBITS_ASR_ENGINE_WS_URL` 本分支无需设置（流式不可用）；
+`CHOBITS_ASR_DEEP_PROBE_TTL` / `CHOBITS_ASR_DEEP_PROBE_TIMEOUT`（`/healthz/deep` 探测结果缓存秒数 / 单次探测超时秒数，默认 30 / 15）；
+`CHOBITS_ASR_SSL_CERTFILE` / `CHOBITS_ASR_SSL_KEYFILE`（同时设置时以 HTTPS/WSS 启动）。
 
 健康检查：`GET /healthz` 为免鉴权浅探活（进程级，不触引擎、不暴露指纹）；
-`GET /healthz/deep` 为深度检查——用一小段内置静音音频走引擎批量转写路径做一次真实转写探测（TTL 缓存防高频烧引擎，探测不占用 WS 流式会话），引擎不可用/超时/回包异常回 503，正常回 200（含 `ok`/`backend` 字段）。配置 `CHII_ASR_API_KEY` 时与其他端点一样须带 API key；未配置 key 的默认免鉴权模式直接开放（与 TTS 门面 `/healthz/deep` 的可选鉴权语义一致）。
+`GET /healthz/deep` 为深度检查——用一小段内置静音音频走引擎批量转写路径做一次真实转写探测（TTL 缓存防高频烧引擎，探测不占用 WS 流式会话），引擎不可用/超时/回包异常回 503，正常回 200（含 `ok`/`backend` 字段）。配置 `CHOBITS_ASR_API_KEY` 时与其他端点一样须带 API key；未配置 key 的默认免鉴权模式直接开放（与 TTS 门面 `/healthz/deep` 的可选鉴权语义一致）。
 
 Caddy 架构（2026-09-12 起，见 [docs/deployment.md](docs/deployment.md)）下门面绑回环、公网只放行
 TCP 443，安全组**不需要**放行 9881；引擎端口 9001 不要对外开放。
@@ -143,7 +147,7 @@ TCP 443，安全组**不需要**放行 9881；引擎端口 9001 不要对外开�
 
 ## 🎯 评测
 
-用 Chobits-Chii-Voice 数据集（487 条小叽日语台词，人工校对文本）测字错率：
+当前用 Chobits-Chii-Voice 数据集（487 条 Chii 日语台词，人工校对文本）测字错率；Sumomo 数据集就绪后复用同一脚本：
 
 ```bash
 git clone https://huggingface.co/datasets/chenxin199305/Chobits-Chii-Voice
@@ -153,11 +157,11 @@ python3 tools/eval_chobits.py --voice /path/to/Chobits-Chii-Voice/dataset --tag 
 
 报告输出到 `outputs/eval_<tag>.csv`（整体 CER + 逐条明细，幂等可续跑）。
 
-> **小叽提示 (・ω・)ノ**：CER 数字越小，说明小叽把台词听得越准哦。
+> **提示 (・ω・)ノ**：CER 数字越小，说明角色台词听得越准哦。
 
 ## 🗺️ Roadmap
 
-- [x] 服务器首验 + 生产部署：Fun-ASR-Nano 批量/流式全链路（Tesla T4，2026-09-12 上线，见 [fun-asr-nano-0.8b 分支 docs/deployment.md](https://github.com/Anime2Real/Chobits-Chii-ASR/blob/fun-asr-nano-0.8b/docs/deployment.md)）
+- [x] 服务器首验 + 生产部署：Fun-ASR-Nano 批量/流式全链路（Tesla T4，2026-09-12 上线，见 [fun-asr-nano-0.8b 分支 docs/deployment.md](https://github.com/Anime2Real/Chobits-ASR/blob/fun-asr-nano-0.8b/docs/deployment.md)）
 - [x] Qwen3-ASR-0.6B 部署档案分支化：T4 实测通过（2026-10-09，vLLM 单进程 RTF 0.02，见 docs/hardware-adaptation.md）
 - [ ] Chobits-Chii-Voice 数据集上的日语 CER 基线（Fun-ASR-Nano vs Qwen3-ASR 对比）
 - [ ] Qwen3-ASR 流式 WS shim（引擎容器内基于 qwen-asr streaming SDK，复用 Nano 协议）
@@ -176,13 +180,14 @@ python3 tools/eval_chobits.py --voice /path/to/Chobits-Chii-Voice/dataset --tag 
 ## ⚠️ 免责声明
 
 - 本项目仅用于学术研究与个人学习，不构成对原作品版权的任何主张。
-- 使用本项目处理或生成的内容，不得用于侵犯原作品及相关声优（田中理惠）权益的用途。
+- 使用本项目处理或生成的内容，不得用于侵犯原作品及相关声优权益的用途。
 - 若权利方提出要求，本项目将被下架。
 
 ## 🙏 相关项目
 
-- [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) — 小叽语音数据集（本项目的评测数据来源）
-- [Chobits-Chii-TTS](https://github.com/Anime2Real/Chobits-Chii-TTS) — 小叽声线 TTS（与本项目互补：一个合成声音，一个识别声音）
-- [Chobits-Chii-LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) — 小叽人格对话/翻译服务（可与本项目串联成语音对话链路）
+- [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) — 小叽语音数据集（当前评测数据来源）
+- [Chobits-Sumomo-Voice](https://github.com/Anime2Real/Chobits-Sumomo-Voice) — Sumomo 语音数据集（正式集为空，数据就绪后复用同一评测脚本）
+- [Chobits-Chii-TTS](https://github.com/Anime2Real/Chobits-Chii-TTS) / [Chobits-Sumomo-TTS](https://github.com/Anime2Real/Chobits-Sumomo-TTS) — 角色声线 TTS（与本项目互补：一个合成声音，一个识别声音）
+- [Chobits-Chii-LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) — 人格对话/翻译服务（可与本项目串联成语音对话链路）
 - [Fun-ASR](https://github.com/QwenAudio/Fun-ASR) / [FunASR](https://github.com/modelscope/FunASR) — 底层语音识别引擎
 - [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR) — 备选语音识别引擎
