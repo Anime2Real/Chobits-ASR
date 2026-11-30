@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""小叽 ASR 服务门面: 每 IP 限流 + OpenAI 兼容门面 + 统一流式 WS 网关。
+"""Chobits-ASR 服务门面: 每 IP 限流 + OpenAI 兼容门面 + 统一流式 WS 网关。
+
+本服务与角色无关：同一套门面与引擎供 Chii、Sumomo 等全部角色共用。
+2026-11 由 Chobits-Chii-ASR 更名；配置前缀 CHOBITS_ASR_ 为新名，
+旧前缀 CHII_ASR_ 继续兼容读取（新名优先）。
 
 架构与家族其他服务一致: 推理引擎跑在 Docker 容器内 (见 docker/), 本脚本跑在宿主机,
-对客户端屏蔽引擎细节。后端经 CHII_ASR_BACKEND 切换 (funasr | qwen3),
+对客户端屏蔽引擎细节。后端经 CHOBITS_ASR_BACKEND 切换 (funasr | qwen3),
 HTTP 批量转写两侧均原生兼容 OpenAI 协议, 切换零改动; 流式协议差异由
 tools/backend_funasr.py / tools/backend_qwen3.py 吸收。
 
 对外端点 (客户端 baseUrl 填 http(s)://<IP>:9881/v1):
     GET  /healthz                  → 200 (浅探活)
     GET  /healthz/deep             → 200/503 深度检查 (真实转写探测, 见下方健康检查)
-    GET  /v1/models                → 固定返回 chii-asr
+    GET  /v1/models                → 返回 chobits-asr（兼容别名 chii-asr）
     POST /v1/audio/transcriptions  → OpenAI 批量转写, 原样透传引擎 (multipart 文件上传;
                                       非音频/不可解码上传门面直接 400, 不触引擎)
     WS   /v1/realtime              → 统一流式协议 (start/音频帧/stop → partial/final,
@@ -17,47 +21,49 @@ tools/backend_funasr.py / tools/backend_qwen3.py 吸收。
 
 鉴权:
   默认不鉴权, 任何人可直接调用; 访问控制依赖每 IP 限流与 WS 并发上限。
-  需要收紧时设置 CHII_ASR_API_KEY, 届时 HTTP 须带 `Authorization: Bearer <key>`,
+  需要收紧时设置 CHOBITS_ASR_API_KEY, 届时 HTTP 须带 `Authorization: Bearer <key>`,
   WS 须带 Bearer key 或 Chobits-Chii-LLM 门面签发的短时票据。
 
 健康检查:
   - GET /healthz        → 进程级浅探活 (不触引擎, 不暴露指纹);
   - GET /healthz/deep   → 深度检查: 用一小段内置静音 WAV 走与批量转写相同的引擎 HTTP
     路径发一次真实转写探测 (不经 WS 票据, 直连引擎层), 能发现"进程活着但引擎变砖/
-    不可达"的状态; 探测超时 CHII_ASR_DEEP_PROBE_TIMEOUT 秒 (默认 15),
-    结果缓存 CHII_ASR_DEEP_PROBE_TTL 秒 (默认 30) 避免监控高频探测烧引擎;
+    不可达"的状态; 探测超时 CHOBITS_ASR_DEEP_PROBE_TIMEOUT 秒 (默认 15),
+    结果缓存 CHOBITS_ASR_DEEP_PROBE_TTL 秒 (默认 30) 避免监控高频探测烧引擎;
     引擎不可用/超时/回包异常 → 503, 正常 → 200 + ok/backend 字段。
     探测体积极小 (~16KB) 且与真实转写同路径同连接池, 引擎忙到探测超时时
     由探测自身超时快速 503 (degraded), 不排队、不抢占真实流量 (并发取舍见端点注释)。
 
-配置走环境变量 (生产环境经 /etc/chobits-chii-asr.env 注入, env 模板见部署分支 deploy/):
-    CHII_ASR_API_KEY          可选; 设置后客户端 Bearer 鉴权, 留空则不鉴权
-    CHII_ASR_TICKET_SECRET    流式 WS 票据签名密钥 (与签发方 Chobits-Chii-LLM 门面共享的独立
+配置走环境变量 (生产环境经 /etc/chobits-asr.env 注入；旧路径
+/etc/chobits-chii-asr.env 仍可读, env 模板见部署分支 deploy/):
+    CHOBITS_ASR_API_KEY          可选; 设置后客户端 Bearer 鉴权, 留空则不鉴权
+    CHOBITS_ASR_TICKET_SECRET    流式 WS 票据签名密钥 (与签发方 Chobits-Chii-LLM 门面共享的独立
                               密钥, 非 API_KEY 派生; 未设置时票据一律验签失败, 仅直连可用)
-    CHII_ASR_BACKEND          引擎后端: funasr (默认) | qwen3
-    CHII_ASR_ENGINE_HTTP_URL  引擎 HTTP 地址, 默认 http://127.0.0.1:9001
-    CHII_ASR_ENGINE_WS_URL    引擎 WS 地址, 默认 ws://127.0.0.1:10095
-    CHII_ASR_ENGINE_MODEL     引擎注册的模型名 (funasr --model-path 模式为 custom), 默认 custom
-    CHII_ASR_RATE_LIMIT       每 IP 每分钟限流次数 (转写与流式), 默认 60, 设 0 关闭
-    CHII_ASR_MAX_UPLOAD_BYTES 批量转写上传上限 (字节), 默认 25MB
-    CHII_ASR_WS_MAX_PER_CLIENT  流式每客户端并发连接上限, 默认 4 (按票据身份计数,
-                                无身份时回退按 IP; 旧名 CHII_ASR_WS_MAX_PER_IP 兼容读取)
-    CHII_ASR_WS_MAX_GLOBAL    流式全局并发连接上限, 默认 32
-    CHII_ASR_WS_SESSION_MAX   流式会话最长秒数, 默认 300
-    CHII_ASR_WS_IDLE_SECONDS  流式空闲超时秒数 (无帧即断), 默认 60
-    CHII_ASR_WS_MAX_AUDIO_BYTES 流式单会话音频总量上限 (字节), 默认 10MB
-    CHII_ASR_WS_MAX_FRAME_BYTES 流式客户端单帧音频上限 (字节), 默认 1MB, 超限 error 帧 + close 1009
-    CHII_ASR_DEEP_PROBE_TTL    /healthz/deep 探测结果缓存秒数, 默认 30
-    CHII_ASR_DEEP_PROBE_TIMEOUT /healthz/deep 单次真实转写探测的超时秒数, 默认 15
-    CHII_ASR_SSL_CERTFILE / CHII_ASR_SSL_KEYFILE  同时设置则以 HTTPS/WSS 启动
-    CHII_ASR_PORT             门面监听端口, 默认 9881 (命令行显式传端口时优先于本变量)
+    CHOBITS_ASR_BACKEND          引擎后端: funasr (默认) | qwen3
+    CHOBITS_ASR_ENGINE_HTTP_URL  引擎 HTTP 地址, 默认 http://127.0.0.1:9001
+    CHOBITS_ASR_ENGINE_WS_URL    引擎 WS 地址, 默认 ws://127.0.0.1:10095
+    CHOBITS_ASR_ENGINE_MODEL     引擎注册的模型名 (funasr --model-path 模式为 custom), 默认 custom
+    CHOBITS_ASR_RATE_LIMIT       每 IP 每分钟限流次数 (转写与流式), 默认 60, 设 0 关闭
+    CHOBITS_ASR_MAX_UPLOAD_BYTES 批量转写上传上限 (字节), 默认 25MB
+    CHOBITS_ASR_WS_MAX_PER_CLIENT  流式每客户端并发连接上限, 默认 4 (按票据身份计数,
+                                无身份时回退按 IP; 旧名 CHOBITS_ASR_WS_MAX_PER_IP 兼容读取)
+    CHOBITS_ASR_WS_MAX_GLOBAL    流式全局并发连接上限, 默认 32
+    CHOBITS_ASR_WS_SESSION_MAX   流式会话最长秒数, 默认 300
+    CHOBITS_ASR_WS_IDLE_SECONDS  流式空闲超时秒数 (无帧即断), 默认 60
+    CHOBITS_ASR_WS_MAX_AUDIO_BYTES 流式单会话音频总量上限 (字节), 默认 10MB
+    CHOBITS_ASR_WS_MAX_FRAME_BYTES 流式客户端单帧音频上限 (字节), 默认 1MB, 超限 error 帧 + close 1009
+    CHOBITS_ASR_DEEP_PROBE_TTL    /healthz/deep 探测结果缓存秒数, 默认 30
+    CHOBITS_ASR_DEEP_PROBE_TIMEOUT /healthz/deep 单次真实转写探测的超时秒数, 默认 15
+    CHOBITS_ASR_SSL_CERTFILE / CHOBITS_ASR_SSL_KEYFILE  同时设置则以 HTTPS/WSS 启动
+    CHOBITS_ASR_PORT             门面监听端口, 默认 9881 (命令行显式传端口时优先于本变量)
+    兼容: 以上所有 CHII_ASR_* 旧名仍可读取（新名优先），用于渐进迁移。
 
 用法:
-    python3 tools/server.py [端口, 默认取 CHII_ASR_PORT 否则 9881]   (默认绑 127.0.0.1, 生产由 Caddy 反代;
+    python3 tools/server.py [端口, 默认取 CHOBITS_ASR_PORT 否则 9881]   (默认绑 127.0.0.1, 生产由 Caddy 反代;
                                      显式绑非回环地址须同时配 TLS, 否则拒绝启动)
 
 注意: 默认免鉴权, 公网部署须依赖每 IP 限流与 WS 并发上限防滥用;
-若设置 CHII_ASR_API_KEY 且未启用 TLS, key 会明文过网, 仅适合内网/反代终结 TLS 的场景。
+若设置 CHOBITS_ASR_API_KEY 且未启用 TLS, key 会明文过网, 仅适合内网/反代终结 TLS 的场景。
 """
 
 import asyncio
@@ -82,6 +88,7 @@ from chii_facade_common import (
     extract_bearer_token,
     filter_response_headers,
 )
+from asr_compat import NEW_PREFIX, migrate_legacy_env
 
 # 公共逻辑（env 容错解析 / XFF 真实 IP / key 校验 / 限流桶 / 错误通用化 / 响应头白名单）
 # 源自共享库 chii_facade_common（ServerDeploy 仓库 tools/chii-facade-common，兄弟目录 editable 安装）：
@@ -102,7 +109,9 @@ def _load_soundfile():
 
 _soundfile = _load_soundfile()
 
-_env = EnvConfig("CHII_ASR_")
+# 2026-11 更名：新前缀 CHOBITS_ASR_ 优先，旧 CHII_ASR_* 仍兼容（新名优先）
+migrate_legacy_env()
+_env = EnvConfig(NEW_PREFIX)
 _getenv = _env.get
 _getenv_int = _env.get_int
 _getenv_float = _env.get_float
@@ -191,24 +200,24 @@ for _name, _val in (("WS_MAX_PER_CLIENT", WS_MAX_PER_CLIENT),
                     ("WS_MAX_GLOBAL", WS_MAX_GLOBAL),
                     ("WS_SESSION_MAX", WS_SESSION_MAX)):
     if _val <= 0:
-        sys.exit(f"[错误] CHII_ASR_{_name} 必须为正数, 当前值 {_val!r}")
+        sys.exit(f"[错误] {NEW_PREFIX}{_name} 必须为正数, 当前值 {_val!r}")
 BACKEND = _getenv("BACKEND", "funasr")
 ENGINE_HTTP_URL = _getenv("ENGINE_HTTP_URL", "http://127.0.0.1:9001").rstrip("/")
 ENGINE_WS_URL = _getenv("ENGINE_WS_URL", "ws://127.0.0.1:10095")
 # 引擎侧注册的模型名: funasr-server 按加载方式注册 (--model-path → "custom", --model → 别名),
-# 不认门面对外名 chii-asr, 透传批量转写时改写 model 字段为该值
+# 不认门面对外名 chobits-asr（兼容旧名 chii-asr）, 透传批量转写时改写 model 字段为该值
 ENGINE_MODEL = _getenv("ENGINE_MODEL", "custom")
 
 # TLS: 两个变量都设置时以 HTTPS/WSS 启动 (自签名证书见部署分支 docs/deployment.md)
 SSL_CERTFILE = _getenv("SSL_CERTFILE")
 SSL_KEYFILE = _getenv("SSL_KEYFILE")
 if bool(SSL_CERTFILE) != bool(SSL_KEYFILE):
-    sys.exit("[错误] CHII_ASR_SSL_CERTFILE 与 CHII_ASR_SSL_KEYFILE 必须同时设置")
+    sys.exit(f"[错误] {NEW_PREFIX}SSL_CERTFILE 与 {NEW_PREFIX}SSL_KEYFILE 必须同时设置")
 # 明文 HTTP 绑非回环地址 = Bearer key 明文过网：拒绝启动（生产应由 Caddy 终结 TLS，
 # 门面绑回环；确需内网明文直连时请自行评估后再改 BIND）
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 if BIND not in _LOOPBACK and not SSL_CERTFILE:
-    sys.exit(f"[错误] BIND={BIND} 为非回环地址但未配置 TLS（CHII_ASR_SSL_CERTFILE/KEYFILE），"
+    sys.exit(f"[错误] BIND={BIND} 为非回环地址但未配置 TLS（{NEW_PREFIX}SSL_CERTFILE/KEYFILE），"
              "明文 HTTP 会泄露 API Key，拒绝启动")
 
 if BACKEND == "funasr":
@@ -216,7 +225,7 @@ if BACKEND == "funasr":
 elif BACKEND == "qwen3":
     import backend_qwen3 as backend
 else:
-    sys.exit(f"[错误] 未知后端 CHII_ASR_BACKEND={BACKEND!r} (可选: funasr | qwen3)")
+    sys.exit(f"[错误] 未知后端 {NEW_PREFIX}BACKEND={BACKEND!r} (可选: funasr | qwen3)")
 
 import httpx  # noqa: E402
 import uvicorn  # noqa: E402
@@ -224,9 +233,10 @@ from fastapi import FastAPI, Request, WebSocket  # noqa: E402
 from fastapi.responses import JSONResponse, Response  # noqa: E402
 from starlette.datastructures import UploadFile  # noqa: E402
 
-ASR_MODEL = "chii-asr"
+ASR_MODEL = "chobits-asr"
+LEGACY_ASR_MODEL = "chii-asr"
 
-app = FastAPI(title="chobits-chii-asr", docs_url=None, redoc_url=None)
+app = FastAPI(title="chobits-asr", docs_url=None, redoc_url=None)
 _engine = httpx.AsyncClient(base_url=ENGINE_HTTP_URL, timeout=httpx.Timeout(300.0))
 _used_tickets: dict[str, int] = {}  # jti -> exp，核销集合（过期即清）
 _ws_active: dict[str, int] = defaultdict(int)  # 并发桶 ("id:<身份>" 或 "ip:<ip>") -> 在途流式连接数
@@ -352,7 +362,8 @@ async def models(request: Request):
     if not _authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     return {"object": "list", "data": [
-        {"id": ASR_MODEL, "object": "model", "created": 0, "owned_by": "chobits-chii"},
+        {"id": ASR_MODEL, "object": "model", "created": 0, "owned_by": "chobits"},
+        {"id": LEGACY_ASR_MODEL, "object": "model", "created": 0, "owned_by": "chobits"},
     ]}
 
 
@@ -456,7 +467,8 @@ def _audio_reject_reason(data: bytes) -> str | None:
 async def transcriptions(request: Request):
     """OpenAI 批量转写门面: 透传 multipart 表单, 仅把 model 字段改写为引擎注册名。
 
-    引擎只认自己注册的模型名 (见 ENGINE_MODEL), 对外统一暴露 chii-asr;
+    引擎只认自己注册的模型名 (见 ENGINE_MODEL), 对外统一暴露 chobits-asr
+    （兼容旧名 chii-asr）;
     文件与表单字段白名单 (language/prompt 等) 转发, 响应原样回传。"""
     # 限流前置：鉴权失败也计桶，在线爆破与未鉴权消耗都有成本
     if not _rate_ok(_client_ip(request.client.host if request.client else "unknown",
@@ -601,7 +613,7 @@ def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else _getenv_int("PORT", 9881)
     scheme = "https" if SSL_CERTFILE else "http"
     if _auth is None:
-        print("[warn] 未配置 CHII_ASR_API_KEY，门面以无鉴权模式启动；"
+        print("[warn] 未配置 CHOBITS_ASR_API_KEY，门面以无鉴权模式启动；"
               "公网部署请依赖每 IP 限流与 WS 并发上限", file=sys.stderr)
     if _soundfile is None:
         print("[warn] soundfile 不可用（未安装或 libsndfile 加载失败），"

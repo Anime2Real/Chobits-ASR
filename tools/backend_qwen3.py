@@ -2,7 +2,8 @@
 
 HTTP 批量转写: Qwen3-ASR 的 qwen-asr-serve / vllm serve 原生暴露
 POST /v1/audio/transcriptions, 与 Fun-ASR-Nano 完全一致, 门面直接透传引擎地址即可,
-无需任何适配——切换后端只需改 CHII_ASR_BACKEND 与两个引擎地址环境变量。
+无需任何适配——切换后端只需改 CHOBITS_ASR_BACKEND 与两个引擎地址环境变量
+（旧 CHII_ASR_BACKEND 仍兼容）。
 
 WS 流式: 尚未实现。Qwen3-ASR 的流式目前只有 Python SDK 形态
 (qwen-asr[vllm] 的 init_streaming_state / streaming_generate), 引擎端没有

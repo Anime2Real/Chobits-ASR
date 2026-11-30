@@ -4,9 +4,9 @@
 遍历数据集的 metadata.csv (文件名|文本), 逐条调用门面的批量转写接口,
 按字符级编辑距离计算 CER (适合日语), 输出明细 CSV 与汇总到 outputs/。
 
-环境变量:
-    CHII_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
-    CHII_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
+环境变量（旧 CHII_ASR_* 前缀仍兼容，新名优先）:
+    CHOBITS_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
+    CHOBITS_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
 
 用法:
     python3 tools/eval_chobits.py --voice /path/to/Chobits-Chii-Voice/dataset \
@@ -24,8 +24,10 @@ import time
 
 import httpx
 
-BASE_URL = os.environ.get("CHII_ASR_BASE_URL", "http://127.0.0.1:9881")
-API_KEY = os.environ.get("CHII_ASR_API_KEY", "")
+from asr_compat import getenv
+
+BASE_URL = getenv("BASE_URL", "http://127.0.0.1:9881")
+API_KEY = getenv("API_KEY", "")
 AUTH_HEADERS = {"Authorization": f"Bearer {API_KEY}"} if API_KEY else {}
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -55,7 +57,7 @@ def transcribe(client: httpx.Client, wav_path: str) -> str:
             f"{BASE_URL}/v1/audio/transcriptions",
             headers=AUTH_HEADERS,
             files={"file": (os.path.basename(wav_path), f)},
-            data={"model": "chii-asr"})
+            data={"model": "chobits-asr"})
     resp.raise_for_status()
     return resp.json()["text"]
 

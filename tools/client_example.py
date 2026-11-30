@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""小叽 ASR 客户端调用示例: 批量转写 + 流式识别。
+"""Chobits-ASR 客户端调用示例: 批量转写 + 流式识别。
 
-环境变量:
-    CHII_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
-    CHII_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
+环境变量（旧 CHII_ASR_* 前缀仍兼容，新名优先）:
+    CHOBITS_ASR_API_KEY   门面鉴权 key (可选; 服务端配置 key 时填写, 默认免鉴权可留空)
+    CHOBITS_ASR_BASE_URL  门面地址, 默认 http://127.0.0.1:9881
 
 用法:
     # 批量转写 (OpenAI 兼容协议)
@@ -24,8 +24,10 @@ import wave
 import httpx
 import websockets
 
-BASE_URL = os.environ.get("CHII_ASR_BASE_URL", "http://127.0.0.1:9881")
-API_KEY = os.environ.get("CHII_ASR_API_KEY", "")
+from asr_compat import getenv
+
+BASE_URL = getenv("BASE_URL", "http://127.0.0.1:9881")
+API_KEY = getenv("API_KEY", "")
 AUTH_HEADERS = {"Authorization": f"Bearer {API_KEY}"} if API_KEY else {}
 
 
@@ -35,7 +37,7 @@ def batch(path: str) -> None:
             f"{BASE_URL}/v1/audio/transcriptions",
             headers=AUTH_HEADERS,
             files={"file": (os.path.basename(path), f)},
-            data={"model": "chii-asr"},
+            data={"model": "chobits-asr"},
             timeout=300.0)
     resp.raise_for_status()
     print(resp.json()["text"])

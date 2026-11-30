@@ -1,7 +1,8 @@
 #!/bin/bash
-# 启动小叽 ASR 门面 (tools/server.py: 可选鉴权 + 限流 + OpenAI 兼容门面 + 流式 WS 网关)
-# 用法: bash tools/start_asr_api.sh [端口]  (不传端口时由 server.py 读 CHII_ASR_PORT, 默认 9881)
-# CHII_ASR_API_KEY 可选 (systemd 从 /etc/chobits-chii-asr.env 读取); 未设置时门面以无鉴权模式启动
+# 启动 Chobits-ASR 门面 (tools/server.py: 可选鉴权 + 限流 + OpenAI 兼容门面 + 流式 WS 网关)
+# 用法: bash tools/start_asr_api.sh [端口]  (不传端口时由 server.py 读 CHOBITS_ASR_PORT, 默认 9881)
+# CHOBITS_ASR_API_KEY 可选 (systemd 从 /etc/chobits-asr.env 读取，旧 /etc/chobits-chii-asr.env 仍兼容);
+# 未设置时门面以无鉴权模式启动
 # 首次运行自动在仓库根目录建 .venv 并安装共享库 + requirements.txt
 set -e
 

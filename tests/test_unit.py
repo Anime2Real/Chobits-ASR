@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import server
+from asr_compat import getenv, migrate_legacy_env
 from conftest import make_ticket
 
 
@@ -143,28 +144,78 @@ def test_ticket_no_secret_rejects(monkeypatch):
 # --- _getenv_int / _getenv_float ---------------------------------------------
 
 def test_getenv_int_valid(monkeypatch):
-    monkeypatch.setenv("CHII_ASR_FOO", "42")
+    monkeypatch.setenv("CHOBITS_ASR_FOO", "42")
     assert server._getenv_int("FOO", 7) == 42
 
 
 def test_getenv_int_invalid_falls_back(monkeypatch):
-    monkeypatch.setenv("CHII_ASR_FOO", "abc")
+    monkeypatch.setenv("CHOBITS_ASR_FOO", "abc")
     assert server._getenv_int("FOO", 7) == 7
 
 
 def test_getenv_int_empty_falls_back(monkeypatch):
-    monkeypatch.delenv("CHII_ASR_FOO", raising=False)
+    monkeypatch.delenv("CHOBITS_ASR_FOO", raising=False)
     assert server._getenv_int("FOO", 7) == 7
 
 
 def test_getenv_float_valid(monkeypatch):
-    monkeypatch.setenv("CHII_ASR_BAR", "2.5")
+    monkeypatch.setenv("CHOBITS_ASR_BAR", "2.5")
     assert server._getenv_float("BAR", 1.0) == 2.5
 
 
 def test_getenv_float_invalid_falls_back(monkeypatch):
-    monkeypatch.setenv("CHII_ASR_BAR", "1.5x")
+    monkeypatch.setenv("CHOBITS_ASR_BAR", "1.5x")
     assert server._getenv_float("BAR", 1.0) == 1.0
+
+
+# --- 命名迁移兼容（旧 CHII_ASR_* → 新 CHOBITS_ASR_*） -------------------------
+
+def test_legacy_env_migrates_to_new_prefix():
+    env = {"CHII_ASR_API_KEY": "old", "CHII_ASR_RATE_LIMIT": "7"}
+    migrated = migrate_legacy_env(env)
+    assert env["CHOBITS_ASR_API_KEY"] == "old"
+    assert env["CHOBITS_ASR_RATE_LIMIT"] == "7"
+    assert set(migrated) == {"CHII_ASR_API_KEY", "CHII_ASR_RATE_LIMIT"}
+
+
+def test_new_prefix_wins_over_legacy():
+    env = {"CHOBITS_ASR_API_KEY": "new", "CHII_ASR_API_KEY": "old"}
+    migrate_legacy_env(env)
+    assert env["CHOBITS_ASR_API_KEY"] == "new"
+
+
+def test_getenv_legacy_fallback(monkeypatch):
+    monkeypatch.delenv("CHOBITS_ASR_COMPAT_FOO", raising=False)
+    monkeypatch.setenv("CHII_ASR_COMPAT_FOO", "legacy")
+    assert getenv("COMPAT_FOO") == "legacy"
+    monkeypatch.setenv("CHOBITS_ASR_COMPAT_FOO", "new")
+    assert getenv("COMPAT_FOO") == "new"
+
+
+def test_server_boots_with_legacy_env_only():
+    # 真实启动路径：只设置旧 CHII_ASR_* 时，门面仍能读到 key/ticket，并暴露新模型名
+    import os
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CHOBITS_ASR_")}
+    env.update({
+        "CHII_ASR_API_KEY": "legacy-key",
+        "CHII_ASR_TICKET_SECRET": "legacy-secret",
+        "PYTHONPATH": os.pathsep.join(
+            [os.path.dirname(server.__file__), os.environ.get("PYTHONPATH", "")]),
+    })
+    code = (
+        "import server;"
+        "assert server.API_KEY == 'legacy-key';"
+        "assert server.TICKET_SECRET == 'legacy-secret';"
+        "assert server.ASR_MODEL == 'chobits-asr';"
+        "print('ok')"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert "ok" in proc.stdout
 
 
 # --- _client_ip ----------------------------------------------------------------
@@ -209,7 +260,7 @@ def test_main_warns_when_no_key(monkeypatch, capsys):
     monkeypatch.setattr(server.sys, "argv", ["server.py"])
     monkeypatch.setattr(server.uvicorn, "run", lambda *args, **kwargs: None)
     server.main()
-    assert "未配置 CHII_ASR_API_KEY" in capsys.readouterr().err
+    assert "未配置 CHOBITS_ASR_API_KEY" in capsys.readouterr().err
 
 
 def test_main_warns_when_soundfile_unavailable(monkeypatch, capsys):
