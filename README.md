@@ -25,7 +25,7 @@
 
 > 📦 **2026-11 更名**：仓库由 `Chobits-Chii-ASR` 更名为 `Chobits-ASR`（旧 URL 自动重定向）。配置前缀 `CHOBITS_ASR_` 为新名，旧 `CHII_ASR_*` 仍兼容读取；对外模型名 `chobits-asr`，旧 `chii-asr` 保留为别名。生产可继续使用旧 env 文件，按 `docs/deployment.md` 逐步迁移。
 
-《人形电脑天使心》(Chobits) 的 ASR 服务：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。评测数据当前来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集，Sumomo 数据集就绪后可直接复用同一评测脚本。
+《人形电脑天使心》(Chobits) 的 ASR 服务：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。评测数据当前来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集；Sumomo 数据集就绪后需先补 metadata 适配器，再复用同一评测流程。
 
 ## 🏗️ 架构
 
@@ -149,7 +149,7 @@ TCP 443，安全组**不需要**放行 9881；引擎端口 9001/10095 不要对�
 
 ## 🎯 评测
 
-当前用 Chobits-Chii-Voice 数据集（487 条 Chii 日语台词，人工校对文本）测字错率；Sumomo 数据集就绪后复用同一脚本：
+当前用 Chobits-Chii-Voice 数据集（487 条 Chii 日语台词，人工校对文本）测字错率；Sumomo 数据集就绪后需先补 metadata 适配器，再跑同一脚本（当前脚本只认 `文件名|文本` + `wavs/`）：
 
 ```bash
 git clone https://huggingface.co/datasets/chenxin199305/Chobits-Chii-Voice
@@ -189,7 +189,7 @@ python3 tools/eval_chobits.py --voice /path/to/Chobits-Chii-Voice/dataset --tag 
 ## 🙏 相关项目
 
 - [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) — 小叽语音数据集（当前评测数据来源）
-- [Chobits-Sumomo-Voice](https://github.com/Anime2Real/Chobits-Sumomo-Voice) — Sumomo 语音数据集（正式集为空，数据就绪后复用同一评测脚本）
+- [Chobits-Sumomo-Voice](https://github.com/Anime2Real/Chobits-Sumomo-Voice) — Sumomo 语音数据集（正式集为空，数据就绪后接入同一评测流程，需补 metadata 适配器）
 - [Chobits-Chii-TTS](https://github.com/Anime2Real/Chobits-Chii-TTS) / [Chobits-Sumomo-TTS](https://github.com/Anime2Real/Chobits-Sumomo-TTS) — 角色声线 TTS（与本项目互补：一个合成声音，一个识别声音）
 - [Chobits-Chii-LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) — 人格对话/翻译服务（可与本项目串联成语音对话链路）
 - [Fun-ASR](https://github.com/QwenAudio/Fun-ASR) / [FunASR](https://github.com/modelscope/FunASR) — 底层语音识别引擎
