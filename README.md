@@ -18,7 +18,7 @@
 
 > 📦 **2026-11 更名**：仓库由 `Chobits-Chii-ASR` 更名为 `Chobits-ASR`（旧 URL 自动重定向）。配置前缀 `CHOBITS_ASR_` 为新名，旧 `CHII_ASR_*` 仍兼容读取；对外模型名 `chobits-asr`，旧 `chii-asr` 保留为别名。
 
-《人形电脑天使心》(Chobits) 的 ASR（语音识别）服务项目：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。评测数据当前来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集，Sumomo 数据集就绪后可直接复用同一评测脚本。**`main` 分支仅作入口与导航**：含引擎无关的门面代码（`tools/`）、跨服务协议契约（`docs/contracts/`）与评测工具，**不含任何具体模型的部署内容**——部署引擎、构建镜像、调参适配请切换到对应部署分支，各分支 README 有完整快速开始。
+《人形电脑天使心》(Chobits) 的 ASR（语音识别）服务项目：同一套门面与引擎供 **Chii / Sumomo 等全部角色共用**，不绑定单一角色。评测数据当前来自 [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) 数据集；Sumomo 数据集就绪后需先补 metadata 适配器，再复用同一评测流程。**`main` 分支仅作入口与导航**：含引擎无关的门面代码（`tools/`）、跨服务协议契约（`docs/contracts/`）与评测工具，**不含任何具体模型的部署内容**——部署引擎、构建镜像、调参适配请切换到对应部署分支，各分支 README 有完整快速开始。
 
 ## 🌿 分支总览
 
@@ -58,7 +58,7 @@
 ## 🙏 相关项目
 
 - [Chobits-Chii-Voice](https://github.com/Anime2Real/Chobits-Chii-Voice) — 小叽语音数据集（当前评测数据来源）
-- [Chobits-Sumomo-Voice](https://github.com/Anime2Real/Chobits-Sumomo-Voice) — Sumomo 语音数据集（正式集为空，数据就绪后复用同一评测脚本）
+- [Chobits-Sumomo-Voice](https://github.com/Anime2Real/Chobits-Sumomo-Voice) — Sumomo 语音数据集（正式集为空，数据就绪后接入同一评测流程，需补 metadata 适配器）
 - [Chobits-Chii-TTS](https://github.com/Anime2Real/Chobits-Chii-TTS) / [Chobits-Sumomo-TTS](https://github.com/Anime2Real/Chobits-Sumomo-TTS) — 角色声线 TTS（与本项目互补：一个合成声音，一个识别声音）
 - [Chobits-Chii-LLM](https://github.com/Anime2Real/Chobits-Chii-LLM) — 人格对话/翻译服务（可与本项目串联成语音对话链路）
 - [Fun-ASR](https://github.com/QwenAudio/Fun-ASR) / [FunASR](https://github.com/modelscope/FunASR) — 底层语音识别引擎
