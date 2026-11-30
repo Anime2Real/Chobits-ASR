@@ -1,8 +1,8 @@
 """pytest 公共夹具：导入 tools/server.py 前注入测试用环境变量。
 
-server.py 在模块级读取 CHII_ASR_* 配置；这里显式注入测试 key 以覆盖
-鉴权分支，未设置时门面走免鉴权模式。引擎依赖不启动：端点测试用 monkeypatch
-替换 server._engine（httpx.AsyncClient）与 backend.handle_realtime。
+server.py 在模块级读取 CHOBITS_ASR_* 配置（旧 CHII_ASR_* 仍兼容）；这里显式注入
+测试 key 以覆盖鉴权分支，未设置时门面走免鉴权模式。引擎依赖不启动：端点测试用
+monkeypatch 替换 server._engine（httpx.AsyncClient）与 backend.handle_realtime。
 """
 import asyncio
 import base64
@@ -17,12 +17,12 @@ import pytest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 
-os.environ.setdefault("CHII_ASR_API_KEY", "test-asr-key")
-os.environ.setdefault("CHII_ASR_TICKET_SECRET", "test-ticket-secret")
+os.environ.setdefault("CHOBITS_ASR_API_KEY", "test-asr-key")
+os.environ.setdefault("CHOBITS_ASR_TICKET_SECRET", "test-ticket-secret")
 
 import server  # noqa: E402
 
-API_KEY = os.environ["CHII_ASR_API_KEY"]
+API_KEY = os.environ["CHOBITS_ASR_API_KEY"]
 AUTH = {"Authorization": "Bearer " + API_KEY}
 
 

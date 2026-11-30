@@ -16,7 +16,7 @@
         engine_conn_failed     连不上引擎 (accept 超时/拒绝)
         idle_timeout           空闲超时关闭
         protocol_error         协议错误 (首帧不是 start、start 参数非法等)
-        frame_too_large        单帧超 CHII_ASR_WS_MAX_FRAME_BYTES
+        frame_too_large        单帧超 CHOBITS_ASR_WS_MAX_FRAME_BYTES
         audio_limit_exceeded   会话音频总量上限触顶
         internal_error         其他未归类
     message 为中文兜底文案, 客户端应按 code 本地化, 勿反解 message 文本。
@@ -37,10 +37,14 @@
 
 import asyncio
 import json
-import os
 import sys
 
 import websockets
+
+from asr_compat import getenv, migrate_legacy_env
+
+# 旧 CHII_ASR_* → 新 CHOBITS_ASR_*（新名优先）
+migrate_legacy_env()
 
 # 客户端发 stop 后等引擎吐完 final 的最长秒数
 DRAIN_TIMEOUT = 10.0
@@ -48,36 +52,39 @@ DRAIN_TIMEOUT = 10.0
 
 def _env_float(name: str, default: float) -> float:
     """数值配置容错：非法值回退默认并告警（裸 float()/int() 的 traceback 会被
-    Restart=always 放大成崩溃循环；与 tools/server.py 门面侧 helper 同款）。"""
-    raw = os.environ.get(name, "")
+    Restart=always 放大成崩溃循环；与 tools/server.py 门面侧 helper 同款）。
+    name 为 CHOBITS_ASR_ 之后的配置名，旧 CHII_ASR_ 前缀由 asr_compat 回退。"""
+    raw = getenv(name, "")
     if not raw:
         return default
     try:
         return float(raw)
     except ValueError:
-        sys.stderr.write(f"[asr] [警告] {name}={raw!r} 不是合法数值，回退默认值 {default}\n")
+        sys.stderr.write(f"[asr] [警告] CHOBITS_ASR_{name}={raw!r} 不是合法数值，"
+                         f"回退默认值 {default}\n")
         return default
 
 
 def _env_int(name: str, default: int) -> int:
-    raw = os.environ.get(name, "")
+    raw = getenv(name, "")
     if not raw:
         return default
     try:
         return int(raw)
     except ValueError:
-        sys.stderr.write(f"[asr] [警告] {name}={raw!r} 不是合法整数，回退默认值 {default}\n")
+        sys.stderr.write(f"[asr] [警告] CHOBITS_ASR_{name}={raw!r} 不是合法整数，"
+                         f"回退默认值 {default}\n")
         return default
 
 
 # 资源防护（环境变量可调）：空闲超时（无帧即断）与单会话音频总量上限。
 # 不设防时客户端发完 start 后挂起不动即可永久占用一条引擎流式会话（独占 GPU）
-IDLE_TIMEOUT = _env_float("CHII_ASR_WS_IDLE_SECONDS", 60.0)
-MAX_AUDIO_BYTES = _env_int("CHII_ASR_WS_MAX_AUDIO_BYTES", 10 * 1024 * 1024)
+IDLE_TIMEOUT = _env_float("WS_IDLE_SECONDS", 60.0)
+MAX_AUDIO_BYTES = _env_int("WS_MAX_AUDIO_BYTES", 10 * 1024 * 1024)
 
 # 客户端单帧音频上限（默认 1MB）：16kHz PCM16 实时码率仅 32KB/s，单帧超 1MB 必是
 # 异常/恶意客户端；超限直接 error 帧 + close 1009 (message too big)，帧不进引擎
-MAX_FRAME_BYTES = _env_int("CHII_ASR_WS_MAX_FRAME_BYTES", 1024 * 1024)
+MAX_FRAME_BYTES = _env_int("WS_MAX_FRAME_BYTES", 1024 * 1024)
 
 # WS error 帧的 code 枚举（X-6 协议契约，与 LLM/Mascot 门面一致，勿自行增删枚举值；
 # message 为中文兜底文案，客户端按 code 本地化）。会话时长上限（WS_SESSION_MAX，

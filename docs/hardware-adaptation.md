@@ -25,7 +25,7 @@
 
 ### Fun-ASR-Nano-2512（2026-09-10 首验，2026-09-12 生产上线）
 
-镜像：`chobits-chii-asr-engine`（自建，`docker/Dockerfile`，基于 `pytorch/pytorch:2.9.0-cuda12.8` runtime）
+镜像：`chobits-asr-engine`（自建，`docker/Dockerfile`，基于 `pytorch/pytorch:2.9.0-cuda12.8` runtime）
 
 **生产拓扑（T4 16GB + TTS 共卡，关键）**：
 
@@ -43,12 +43,12 @@
 | 3 | **triton 需要 C 编译器**：vLLM 在 Turing 上 JIT 编译 ieee 精度 kernel，runtime 镜像无 gcc 必崩（`Failed to find C compiler`），镜像已装 gcc |
 | 4 | **批量侧 vLLM 尝试必须禁用**：`funasr._server_app` 硬编码 bf16 + 0.5 显存配比，T4 上必失败且每次残留数 GB 孤儿显存。镜像内补丁加 `FUNASR_SERVER_NO_VLLM` 开关，entrypoint 默认置 1（走 AutoModel）；bf16 卡可 `-e FUNASR_SERVER_NO_VLLM=` 恢复 |
 | 5 | **显存配比**：`gpu_memory_utilization` 预算**含其他进程占用**。0.25/0.35 实测 KV cache 不足（fp32 下 2048 长度需 ~0.88GiB），`WS_GPU_MEM_UTIL=0.55` 通过（与 TTS 共存时 0.40） |
-| 6 | `funasr-server --model` 只接受别名，模型 ID 要走 `--model-path`；此时引擎注册名为 `custom`，门面把 `model` 改写为 `CHII_ASR_ENGINE_MODEL`（默认 custom） |
+| 6 | `funasr-server --model` 只接受别名，模型 ID 要走 `--model-path`；此时引擎注册名为 `custom`，门面把 `model` 改写为 `CHOBITS_ASR_ENGINE_MODEL`（默认 custom） |
 | 7 | **WS 引擎协议是纯文本命令**（非 JSON）：`START` / `STOP` / `LANGUAGE:<提示语>` / `HOTWORDS:a,b`；音频必须 16kHz PCM16；STOP 后引擎不关连接，回 `{"event":"stopped"}` 与 `is_final` 结果帧（由 `tools/backend_funasr.py` 适配）。语言提示语用「日本語」而非「日语」 |
 | 8 | **构建网络**（国内）：`--build-arg PIP_INDEX_URL/PIP_TRUSTED_HOST`（PyPI 镜像）与 `--build-arg APT_MIRROR`（apt 镜像）；流式服务用 pip 包自带 `funasr-realtime-server`，不从 GitHub 拉脚本 |
 | 9 | **启动顺序竞争**：vLLM 按启动那一刻空闲显存配比（`util × 总容量 ≤ 当前空闲`）。双进程并发启动互相超发把后加载方挤到 OOM——entrypoint 已改批量先就绪（HTTP 200 探测）再起流式 |
 | 10 | **小卡共存拓扑**：批量 AutoModel(GPU ~2.4GB) + 流式 vLLM(fp32) 静态即占满 T4，推理工作显存为 0（双双 OOM 实测）。解法即上方"生产拓扑" |
-| 11 | **TLS 私钥属主**：门面以 `User=ubuntu` 运行，`/etc/chobits-chii-asr.key` 必须 `chown ubuntu:ubuntu`（openssl sudo 生成默认 root:root，uvicorn 读不了直接起不来） |
+| 11 | **TLS 私钥属主**：门面以 `User=ubuntu` 运行，`/etc/chobits-asr.key` 必须 `chown ubuntu:ubuntu`（openssl sudo 生成默认 root:root，uvicorn 读不了直接起不来） |
 
 **实测性能**：
 
@@ -61,18 +61,18 @@
 
 ### Qwen3-ASR-0.6B / 1.7B（2026-10-09 实测）
 
-镜像：`chobits-chii-asr-engine-qwen3-06` / `-17`（自建，`docker/Dockerfile`，基于 `qwenllm/qwen3-asr:latest`；vLLM 0.14.0 / torch 2.9.1 / qwen-asr 0.0.4）
+镜像：`chobits-asr-engine-qwen3-06` / `-17`（自建，`docker/Dockerfile`，基于 `qwenllm/qwen3-asr:latest`；vLLM 0.14.0 / torch 2.9.1 / qwen-asr 0.0.4）
 
 **启动参数（已固化进 `docker/entrypoint.sh` 默认值）**：
 
 ```bash
-docker run -d --name chobits-chii-asr-engine --gpus all --restart unless-stopped \
+docker run -d --name chobits-asr-engine --gpus all --restart unless-stopped \
   -p 127.0.0.1:9001:8000 \
   -e NVIDIA_DISABLE_REQUIRE=1 \
   -e VLLM_ATTENTION_BACKEND=TRITON_ATTN \
   -e HF_ENDPOINT=https://hf-mirror.com \
   -v $HOME/.cache/huggingface:/root/.cache/huggingface \
-  chobits-chii-asr-engine-qwen3
+  chobits-asr-engine-qwen3
 # entrypoint 内置: --gpu-memory-utilization 0.6 --max-model-len 32768 --enforce-eager
 ```
 

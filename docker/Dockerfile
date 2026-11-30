@@ -3,7 +3,7 @@
 #   funasr-server           OpenAI 兼容 HTTP 批量转写 (POST /v1/audio/transcriptions, :9001)
 #   funasr-realtime-server  流式 WebSocket 服务 (START/音频帧/STOP 协议, :10095)
 #
-# 构建:  docker build -t chobits-chii-asr-engine docker/
+# 构建:  docker build -t chobits-asr-engine docker/
 # 运行见 docs/deployment.md; 模型权重首次启动经 ModelScope 下载, 挂载缓存卷持久化
 FROM pytorch/pytorch:2.9.0-cuda12.8-cudnn9-runtime
 

@@ -1,12 +1,12 @@
 # docs/contracts —— 跨服务契约（机器可读单一事实源）
 
-本目录是 Chobits-Chii 家族 **LLM 门面 ↔ ASR 门面** 跨服务契约的机器可读定义，
+本目录是 Chobits 家族 **LLM 门面 ↔ ASR 门面** 跨服务契约的机器可读定义，
 为两服务契约的**单一事实源（single source of truth）**（2026-10-06 起）。
 契约的人类可读说明分散在：
 
 - `Chobits-Chii-LLM` 各路线分支（`prompt/*` / `vllm/*`）`README.md`「服务接口」节
   （X-6 错误码表）——LLM 的 `main` 同样只是分支索引页
-- `Chobits-Chii-ASR` 各模型分支（`fun-asr-nano-0.8b` / `qwen3-asr-1.7b`）`README.md`
+- `Chobits-ASR` 各模型分支（`fun-asr-nano-0.8b` / `qwen3-asr-1.7b`）`README.md`
   「与 Qwen3-ASR 方案的切换」节内的错误码表（ASR WS 错误帧表）——
   `main` 的 README 已精简为导航页，不再承载协议细节
 - `Chobits-Chii-ServerDeploy` `origin/cloud` 分支 `docs/compatibility.md`
@@ -49,11 +49,11 @@ WAV/FLAC/MP3/OGG/AIFF/AU 等签名；损坏的 FLAC/OGG 等仍可能到引擎并
 
 1. **先改本目录 schema 与 VERSION，再改实现。** 实现侧落点：
    - 错误码：`Chobits-Chii-LLM/tools/provision/errors.py`、
-     `Chobits-Chii-ASR/tools/backend_funasr.py`（`ERROR_CODES`）、
+     `Chobits-ASR/tools/backend_funasr.py`（`ERROR_CODES`）、
      Mascot `packages/common/errors/server-error.ts` 白名单（含三语文案）。
      新增取值必须三端同步，单侧添加视为协议破坏。
    - ASR 票据：签发方 `Chobits-Chii-LLM/tools/provision/state.py`（`issueAsrTicket`）、
-     验签方 `Chobits-Chii-ASR/tools/server.py`（`_ticket_verify` / `_ticket_mark_used`）。
+     验签方 `Chobits-ASR/tools/server.py`（`_ticket_verify` / `_ticket_mark_used`）。
 2. **只增不改不删**：已有枚举值的语义不得改变；废弃取值保留在枚举中并在
    `x-code-meanings` 标注废弃，不得直接移除（旧客户端仍可能收到）。
 3. 修改后同步更新各 README 中的人类可读镜像表格。
@@ -66,11 +66,14 @@ WAV/FLAC/MP3/OGG/AIFF/AU 等签名；损坏的 FLAC/OGG 等仍可能到引擎并
 - **MINOR**：向后兼容的新增（新增错误码取值、新增可选字段）；
 - **PATCH**：纯文档/描述修订，不改变协议语义。
 
-当前版本：**1.0.3**（2026-11-28，PATCH：补充并修正 ASR 批量转写错误状态分类——
+当前版本：**1.0.4**（2026-11-30，PATCH：仓库由 `Chobits-Chii-ASR` 更名为 `Chobits-ASR`，
+schema `$id` 与文档引用同步到新 URL；配置前缀新增 `CHOBITS_ASR_`（旧 `CHII_ASR_*` 仍兼容读取），
+无 X-6 枚举值、错误体结构或票据格式变更）。
+上一版本：**1.0.3**（2026-11-28，PATCH：补充并修正 ASR 批量转写错误状态分类——
 空/非音频/不可解码上传由引擎 500→门面 502 改为门面预检直接 400 且不触引擎；
 soundfile 不支持（生产 vLLM 路径 `sf.read` 同样不支持）的 m4a/webm 等容器按 400
 拒收；真正引擎故障仍 502；无 X-6 枚举值、错误体结构或票据格式变更）。
-上一版本：**1.0.2**（2026-11-28，PATCH：补充 ASR 门面可选鉴权说明——
+更早版本：**1.0.2**（2026-11-28，PATCH：补充 ASR 门面可选鉴权说明——
 未配置 `CHII_ASR_API_KEY` 时默认免鉴权，无效/缺失票据不拒绝连接，票据仅用于
 按身份分摊流式并发配额；无协议格式变更）。
 更早版本：**1.0.1**（2026-10-20，PATCH：修正 `asr-ticket.schema.json` 的 sig 字段描述
